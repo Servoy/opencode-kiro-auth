@@ -1,5 +1,7 @@
 import { execFile } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, readdirSync, statSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import * as logger from './logger.js'
 import { openDatabase, type SqliteDatabase } from './storage/database-driver.js'
 
@@ -101,23 +103,56 @@ export function resolveOpenCodeDbPath(): Promise<string | undefined> {
   // Tests must never read the developer's real OpenCode history; they point OPENCODE_DB at a fixture.
   if (process.env.NODE_ENV === 'test') return Promise.resolve(undefined)
   dbPathPromise ??= new Promise((resolve) => {
+    // shell on Windows: `opencode` is usually a .cmd shim, which execFile cannot start directly.
     execFile(
       'opencode',
       ['debug', 'paths'],
-      { timeout: RESOLVE_TIMEOUT_MS, windowsHide: true },
+      { timeout: RESOLVE_TIMEOUT_MS, windowsHide: true, shell: process.platform === 'win32' },
       (err, stdout) => {
-        if (err) {
-          logger.warn('OpenCode db path not resolved; session insights disabled', {
-            error: err.message
+        const fromCli = err ? undefined : parseDbPath(String(stdout))
+        if (fromCli) return resolve(fromCli)
+        const found = findDbInDataDir()
+        if (found) {
+          logger.info('OpenCode db found in data dir (CLI unavailable)', {
+            path: found,
+            cliError: err?.message
           })
-          resolve(undefined)
-          return
+        } else {
+          logger.warn('OpenCode db path not resolved; session insights disabled', {
+            error: err?.message ?? 'no db line in `opencode debug paths`'
+          })
         }
-        resolve(parseDbPath(String(stdout)))
+        resolve(found)
       }
     )
   })
   return dbPathPromise
+}
+
+/**
+ * Locate OpenCode's db without the CLI: `opencode*.db` in `<XDG_DATA_HOME or ~/.local/share>/opencode`,
+ * the newest one when several release channels coexist.
+ *
+ * @param env environment to read XDG_DATA_HOME from
+ * @param home home directory
+ * @returns the db path, or undefined when the data dir holds none
+ */
+export function findDbInDataDir(
+  env: NodeJS.ProcessEnv = process.env,
+  home: string = homedir()
+): string | undefined {
+  const dataDir = join(env.XDG_DATA_HOME || join(home, '.local', 'share'), 'opencode')
+  const usual = join(dataDir, 'opencode.db')
+  if (existsSync(usual)) return usual
+  try {
+    return readdirSync(dataDir)
+      .filter((f) => /^opencode.*\.db$/.test(f))
+      .map((f) => join(dataDir, f))
+      .map((p) => ({ p, t: statSync(p).mtimeMs }))
+      .sort((a, b) => b.t - a.t)[0]?.p
+  } catch {
+    return undefined
+  }
 }
 
 /**

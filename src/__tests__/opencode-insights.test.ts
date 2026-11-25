@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
+  findDbInDataDir,
   parseDbPath,
   peekOpenCodeInsights,
   readInsights,
@@ -240,6 +241,40 @@ describe('summarize', () => {
     )
     expect(r.sessions.get('s')!.tokens.uncachedInputTokens).toBe(5)
     expect(r.window.tokens.reportedRequests).toBe(0)
+  })
+})
+
+describe('findDbInDataDir', () => {
+  test('finds the newest opencode*.db under <home>/.local/share/opencode', () => {
+    const home = mkdtempSync(join(tmpdir(), 'oc-home-'))
+    try {
+      const dir = join(home, '.local', 'share', 'opencode')
+      mkdirSync(dir, { recursive: true })
+      writeFileSync(join(dir, 'opencode-old.db'), '')
+      utimesSync(join(dir, 'opencode-old.db'), 1, 1)
+      writeFileSync(join(dir, 'opencode.db'), '')
+      writeFileSync(join(dir, 'other.txt'), '')
+      expect(findDbInDataDir({}, home)).toBe(join(dir, 'opencode.db'))
+    } finally {
+      rmSync(home, { recursive: true, force: true })
+    }
+  })
+
+  test('honours XDG_DATA_HOME', () => {
+    const xdg = mkdtempSync(join(tmpdir(), 'oc-xdg-'))
+    try {
+      mkdirSync(join(xdg, 'opencode'))
+      writeFileSync(join(xdg, 'opencode', 'opencode.db'), '')
+      expect(findDbInDataDir({ XDG_DATA_HOME: xdg }, '/nowhere')).toBe(
+        join(xdg, 'opencode', 'opencode.db')
+      )
+    } finally {
+      rmSync(xdg, { recursive: true, force: true })
+    }
+  })
+
+  test('is undefined when the data dir is missing', () => {
+    expect(findDbInDataDir({}, join(tmpdir(), 'oc-does-not-exist'))).toBeUndefined()
   })
 })
 
