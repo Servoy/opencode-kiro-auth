@@ -58,6 +58,18 @@ export const MODEL_SPECS: Record<string, ModelSpec> = {
     limit: CONTEXT_1M_128K_OUT,
     modalities: TEXT_ONLY
   },
+  'gpt-6-luna': {
+    name: 'GPT 6 Luna',
+    rate: '0.2x',
+    limit: CONTEXT_1M,
+    modalities: TEXT_IMAGE
+  },
+  'gpt-6.2-astra': {
+    name: 'GPT 6.2 Astra',
+    rate: '7.2x',
+    limit: CONTEXT_1M,
+    modalities: TEXT_IMAGE
+  },
 
   // Claude Sonnet
   'claude-sonnet-4': {
@@ -143,6 +155,12 @@ export const MODEL_SPECS: Record<string, ModelSpec> = {
     rate: '2.0x',
     limit: CONTEXT_1M_128K_OUT,
     modalities: MULTIMODAL
+  },
+  'claude-fable-5-2': {
+    name: 'Claude Fable 5.2',
+    rate: '6.0x',
+    limit: CONTEXT_1M,
+    modalities: TEXT_IMAGE
   },
 
   // Open weight models. Rates and windows follow kiro.dev/docs/models rather than

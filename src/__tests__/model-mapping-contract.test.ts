@@ -3,7 +3,8 @@ import { MODEL_MAPPING } from '../constants.js'
 import { MODEL_SPECS } from '../plugin/model-registry.js'
 
 /**
- * What Kiro publishes, from kiro.dev/docs/models on 2026-10-09.
+ * What Kiro publishes, from kiro.dev/docs/models on 2026-12-07 (page updated
+ * 2026-11-27).
  *
  * Deliberately NOT the account's own ListAvailableModels response. The catalog
  * is per-account — an API-key account and a subscription account are served
@@ -19,6 +20,7 @@ const SERVED_BY_KIRO: Record<string, { context: number; output: number; rate: nu
   // 0.06x is the short-context rate; over 100K tokens Kiro bills 0.3x, a split
   // not modelled here (as with GPT-5.6). The tier price is the one advertised.
   'claude-haiku-5.5': { context: 1000000, output: 64000, rate: 0.06 },
+  'claude-fable-5.2': { context: 1000000, output: 64000, rate: 6 },
   'claude-opus-4.5': { context: 200000, output: 64000, rate: 2.2 },
   'claude-opus-4.6': { context: 1000000, output: 64000, rate: 2.2 },
   'claude-opus-4.7': { context: 1000000, output: 128000, rate: 2.2 },
@@ -33,6 +35,8 @@ const SERVED_BY_KIRO: Record<string, { context: number; output: number; rate: nu
   'gpt-5.6-luna': { context: 1000000, output: 128000, rate: 0.6 },
   'gpt-5.6-sol': { context: 1000000, output: 128000, rate: 4.4 },
   'gpt-5.6-terra': { context: 1000000, output: 128000, rate: 2.2 },
+  'gpt-6-luna': { context: 1000000, output: 64000, rate: 0.2 },
+  'gpt-6.2-astra': { context: 1000000, output: 64000, rate: 7.2 },
   // Experimental, US geography only, and a Kiro Excluded Model — but documented
   // on kiro.dev, which is the bar for this list (whether a given account can
   // reach it is the service's call, answered with "Invalid model ID").
