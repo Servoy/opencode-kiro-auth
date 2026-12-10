@@ -38,9 +38,12 @@ const XHIGH_CAPABLE_MODELS = new Set([
   'claude-sonnet-5-1m',
   'claude-sonnet-5.5',
   'claude-sonnet-5.5-1m',
+  'claude-fable-5.2',
   'gpt-5.6-sol',
   'gpt-5.6-terra',
-  'gpt-5.6-luna'
+  'gpt-5.6-luna',
+  'gpt-6-luna',
+  'gpt-6.2-astra'
 ])
 
 /**

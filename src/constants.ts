@@ -115,6 +115,7 @@ export const MODEL_MAPPING: Record<string, string> = {
   'claude-opus-5-thinking': 'claude-opus-5',
   'claude-opus-5-5': 'claude-opus-5.5',
   'claude-opus-5-5-thinking': 'claude-opus-5.5',
+  'claude-fable-5-2': 'claude-fable-5.2',
 
   // Retired `-1m` slugs, kept resolvable for saved configs. Kiro serves one model
   // per family; the 1M window belongs to the base model. Sonnet 4.5 never gained
@@ -133,6 +134,8 @@ export const MODEL_MAPPING: Record<string, string> = {
   'gpt-5.6-sol': 'gpt-5.6-sol',
   'gpt-5.6-terra': 'gpt-5.6-terra',
   'gpt-5.6-luna': 'gpt-5.6-luna',
+  'gpt-6-luna': 'gpt-6-luna',
+  'gpt-6.2-astra': 'gpt-6.2-astra',
   // Auto
   auto: 'auto',
   // Open weight models

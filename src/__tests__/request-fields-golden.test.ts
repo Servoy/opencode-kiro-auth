@@ -60,6 +60,8 @@ const EXPECTED_VARIANTS_NOCATALOG: Record<string, string[]> = {
   'gpt-5.6-sol': ['low', 'medium', 'high', 'xhigh', 'max'],
   'gpt-5.6-terra': ['low', 'medium', 'high', 'xhigh', 'max'],
   'gpt-5.6-luna': ['low', 'medium', 'high', 'xhigh', 'max'],
+  'gpt-6-luna': ['low', 'medium', 'high', 'xhigh', 'max'],
+  'gpt-6.2-astra': ['low', 'medium', 'high', 'xhigh', 'max'],
   'claude-sonnet-4': [],
   'claude-sonnet-4-5': ['low', 'medium', 'high', 'max'],
   'claude-sonnet-4-6': ['low', 'medium', 'high', 'max'],
@@ -67,6 +69,7 @@ const EXPECTED_VARIANTS_NOCATALOG: Record<string, string[]> = {
   'claude-sonnet-5-5': ['low', 'medium', 'high', 'xhigh', 'max'],
   'claude-haiku-4-5': [],
   'claude-haiku-5-5': [],
+  'claude-fable-5-2': ['low', 'medium', 'high', 'xhigh', 'max'],
   'claude-opus-4-5': ['low', 'medium', 'high', 'max'],
   'claude-opus-4-6': ['low', 'medium', 'high', 'max'],
   'claude-opus-4-7': ['low', 'medium', 'high', 'xhigh', 'max'],
@@ -102,6 +105,16 @@ const EXPECTED_BLOCKS_NOCATALOG: Record<string, string | undefined> = {
   'gpt-5.6-luna|max|on|none': '{"reasoning":{"effort":"max"}}',
   'gpt-5.6-luna|xhigh|on|4096': '{"reasoning":{"effort":"xhigh"},"max_tokens":4096}',
   'gpt-5.6-luna|default|off|4096': '{"reasoning":{"effort":"none"},"max_tokens":4096}',
+  'gpt-6-luna|default|on|none': undefined,
+  'gpt-6-luna|low|on|none': '{"reasoning":{"effort":"low"}}',
+  'gpt-6-luna|max|on|none': '{"reasoning":{"effort":"max"}}',
+  'gpt-6-luna|xhigh|on|4096': '{"reasoning":{"effort":"xhigh"},"max_tokens":4096}',
+  'gpt-6-luna|default|off|4096': '{"reasoning":{"effort":"none"},"max_tokens":4096}',
+  'gpt-6.2-astra|default|on|none': undefined,
+  'gpt-6.2-astra|low|on|none': '{"reasoning":{"effort":"low"}}',
+  'gpt-6.2-astra|max|on|none': '{"reasoning":{"effort":"max"}}',
+  'gpt-6.2-astra|xhigh|on|4096': '{"reasoning":{"effort":"xhigh"},"max_tokens":4096}',
+  'gpt-6.2-astra|default|off|4096': '{"reasoning":{"effort":"none"},"max_tokens":4096}',
   'claude-sonnet-4|default|on|none': undefined,
   'claude-sonnet-4|low|on|none': undefined,
   'claude-sonnet-4|max|on|none': undefined,
@@ -137,6 +150,11 @@ const EXPECTED_BLOCKS_NOCATALOG: Record<string, string | undefined> = {
   'claude-haiku-5-5|max|on|none': undefined,
   'claude-haiku-5-5|xhigh|on|4096': '{"max_tokens":4096}',
   'claude-haiku-5-5|default|off|4096': '{"max_tokens":4096}',
+  'claude-fable-5-2|default|on|none': undefined,
+  'claude-fable-5-2|low|on|none': '{"output_config":{"effort":"low"}}',
+  'claude-fable-5-2|max|on|none': '{"output_config":{"effort":"max"}}',
+  'claude-fable-5-2|xhigh|on|4096': '{"output_config":{"effort":"xhigh"},"max_tokens":4096}',
+  'claude-fable-5-2|default|off|4096': '{"max_tokens":4096}',
   'claude-opus-4-5|default|on|none': undefined,
   'claude-opus-4-5|low|on|none': '{"output_config":{"effort":"low"}}',
   'claude-opus-4-5|max|on|none': '{"output_config":{"effort":"max"}}',
@@ -204,6 +222,8 @@ const EXPECTED_VARIANTS_WITHCATALOG: Record<string, string[]> = {
   'gpt-5.6-sol': ['low', 'medium', 'high', 'xhigh', 'max'],
   'gpt-5.6-terra': ['low', 'medium', 'high', 'xhigh', 'max'],
   'gpt-5.6-luna': ['low', 'medium', 'high', 'xhigh', 'max'],
+  'gpt-6-luna': ['low', 'medium', 'high', 'xhigh', 'max'],
+  'gpt-6.2-astra': ['low', 'medium', 'high', 'xhigh', 'max'],
   'claude-sonnet-4': [],
   'claude-sonnet-4-5': ['low', 'medium', 'high', 'max'],
   'claude-sonnet-4-6': ['low', 'medium', 'high', 'max'],
@@ -211,6 +231,7 @@ const EXPECTED_VARIANTS_WITHCATALOG: Record<string, string[]> = {
   'claude-sonnet-5-5': ['low', 'medium', 'high', 'xhigh', 'max'],
   'claude-haiku-4-5': [],
   'claude-haiku-5-5': [],
+  'claude-fable-5-2': ['low', 'medium', 'high', 'xhigh', 'max'],
   'claude-opus-4-5': ['low', 'medium', 'high', 'max'],
   'claude-opus-4-6': ['low', 'medium', 'high', 'max'],
   'claude-opus-4-7': ['low', 'medium', 'high', 'xhigh', 'max'],
@@ -246,6 +267,16 @@ const EXPECTED_BLOCKS_WITHCATALOG: Record<string, string | undefined> = {
   'gpt-5.6-luna|max|on|none': '{"reasoning":{"effort":"max"}}',
   'gpt-5.6-luna|xhigh|on|4096': '{"reasoning":{"effort":"xhigh"}}',
   'gpt-5.6-luna|default|off|4096': '{"reasoning":{"effort":"none"}}',
+  'gpt-6-luna|default|on|none': undefined,
+  'gpt-6-luna|low|on|none': '{"reasoning":{"effort":"low"}}',
+  'gpt-6-luna|max|on|none': '{"reasoning":{"effort":"max"}}',
+  'gpt-6-luna|xhigh|on|4096': '{"reasoning":{"effort":"xhigh"}}',
+  'gpt-6-luna|default|off|4096': '{"reasoning":{"effort":"none"}}',
+  'gpt-6.2-astra|default|on|none': undefined,
+  'gpt-6.2-astra|low|on|none': '{"reasoning":{"effort":"low"}}',
+  'gpt-6.2-astra|max|on|none': '{"reasoning":{"effort":"max"}}',
+  'gpt-6.2-astra|xhigh|on|4096': '{"reasoning":{"effort":"xhigh"}}',
+  'gpt-6.2-astra|default|off|4096': undefined,
   'claude-sonnet-4|default|on|none': undefined,
   'claude-sonnet-4|low|on|none': undefined,
   'claude-sonnet-4|max|on|none': undefined,
@@ -285,6 +316,11 @@ const EXPECTED_BLOCKS_WITHCATALOG: Record<string, string | undefined> = {
   'claude-haiku-5-5|max|on|none': undefined,
   'claude-haiku-5-5|xhigh|on|4096': '{"max_tokens":4096}',
   'claude-haiku-5-5|default|off|4096': '{"max_tokens":4096}',
+  'claude-fable-5-2|default|on|none': undefined,
+  'claude-fable-5-2|low|on|none': '{"output_config":{"effort":"low"}}',
+  'claude-fable-5-2|max|on|none': '{"output_config":{"effort":"max"}}',
+  'claude-fable-5-2|xhigh|on|4096': '{"output_config":{"effort":"xhigh"},"max_tokens":4096}',
+  'claude-fable-5-2|default|off|4096': '{"max_tokens":4096}',
   'claude-opus-4-5|default|on|none': undefined,
   'claude-opus-4-5|low|on|none': '{"output_config":{"effort":"low"}}',
   'claude-opus-4-5|max|on|none': '{"output_config":{"effort":"max"}}',
@@ -365,5 +401,20 @@ describe('request fields with the account catalog', () => {
 
   test('blocks follow the catalog schema, dropping max_tokens where it is not allowed', async () => {
     await withCatalog(FIXTURE.models, () => assertBlocks(EXPECTED_BLOCKS_WITHCATALOG))
+  })
+
+  test('clamps the Fable max_tokens to the catalog ceiling', async () => {
+    await withCatalog(FIXTURE.models, () => {
+      const block = blockFor('claude-fable-5.2', 'xhigh', false, 100000)
+      expect(JSON.stringify(block)).toBe('{"output_config":{"effort":"xhigh"},"max_tokens":64000}')
+    })
+  })
+
+  test('advertises the catalog context window for the GPT 6 models', async () => {
+    await withCatalog(FIXTURE.models, () => {
+      const registry = buildModelRegistry() as Record<string, any>
+      expect(registry['gpt-6-luna']?.limit.context).toBe(986000)
+      expect(registry['gpt-6.2-astra']?.limit.context).toBe(986000)
+    })
   })
 })

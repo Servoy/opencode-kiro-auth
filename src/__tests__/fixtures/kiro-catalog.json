@@ -343,6 +343,122 @@
         },
         "additionalProperties": false
       }
+    },
+    {
+      "modelId": "claude-fable-5.2",
+      "tokenLimits": {
+        "maxInputTokens": 1000000,
+        "maxOutputTokens": 64000
+      },
+      "supportedInputTypes": [
+        "TEXT",
+        "IMAGE"
+      ],
+      "promptCaching": {
+        "supportsPromptCaching": true
+      },
+      "additionalModelRequestFieldsSchema": {
+        "type": "object",
+        "properties": {
+          "output_config": {
+            "type": "object",
+            "properties": {
+              "effort": {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ],
+                "default": "medium"
+              }
+            }
+          },
+          "max_tokens": {
+            "type": "integer",
+            "minimum": 1024,
+            "maximum": 64000
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "modelId": "gpt-6-luna",
+      "tokenLimits": {
+        "maxInputTokens": 986000,
+        "maxOutputTokens": 64000
+      },
+      "supportedInputTypes": [
+        "TEXT",
+        "IMAGE"
+      ],
+      "promptCaching": {
+        "supportsPromptCaching": true
+      },
+      "additionalModelRequestFieldsSchema": {
+        "type": "object",
+        "properties": {
+          "reasoning": {
+            "type": "object",
+            "properties": {
+              "effort": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ],
+                "default": "medium"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "modelId": "gpt-6.2-astra",
+      "tokenLimits": {
+        "maxInputTokens": 986000,
+        "maxOutputTokens": 64000
+      },
+      "supportedInputTypes": [
+        "TEXT",
+        "IMAGE"
+      ],
+      "promptCaching": {
+        "supportsPromptCaching": true
+      },
+      "additionalModelRequestFieldsSchema": {
+        "type": "object",
+        "properties": {
+          "reasoning": {
+            "type": "object",
+            "properties": {
+              "effort": {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ],
+                "default": "medium"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      }
     }
   ]
 }

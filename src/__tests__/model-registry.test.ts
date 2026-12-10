@@ -20,6 +20,7 @@ const XHIGH_MODELS = [
   'claude-opus-5-5',
   'claude-sonnet-5',
   'claude-sonnet-5-5',
+  'claude-fable-5-2',
   ...gptIDs
 ]
 
@@ -43,9 +44,12 @@ describe('model registry', () => {
         'claude-sonnet-4-6',
         'claude-sonnet-5',
         'claude-sonnet-5-5',
+        'claude-fable-5-2',
         'gpt-5.6-sol',
         'gpt-5.6-terra',
-        'gpt-5.6-luna'
+        'gpt-5.6-luna',
+        'gpt-6-luna',
+        'gpt-6.2-astra'
       ].sort()
     )
   })
@@ -58,7 +62,7 @@ describe('model registry', () => {
     }
   })
 
-  test('advertises the Kiro GPT-5.6 tiers with an effort dial', () => {
+  test('advertises the Kiro GPT tiers with an effort dial', () => {
     // GPT routes effort through reasoning.effort (model-request-fields.ts), but
     // from the registry's side it is a thinking model like any other. The count
     // guards the loop: dropping every GPT tier must fail here, not pass on an
@@ -142,6 +146,15 @@ describe('model registry', () => {
     expect(registry['kimi-k3'].name).toBe('Kimi K3 (2.4x)')
     expect(registry['kimi-k3'].limit).toEqual({ context: 1000000, output: 131072 })
     expect(registry['kimi-k3'].modalities.input).toEqual(['text', 'image'])
+  })
+
+  test('advertises the new models with their rates and modalities', () => {
+    expect(registry['claude-fable-5-2'].name).toBe('Claude Fable 5.2 (6.0x)')
+    expect(registry['claude-fable-5-2'].modalities.input).toEqual(['text', 'image'])
+    expect(registry['gpt-6-luna'].name).toBe('GPT 6 Luna (0.2x)')
+    expect(registry['gpt-6-luna'].modalities.input).toEqual(['text', 'image'])
+    expect(registry['gpt-6.2-astra'].name).toBe('GPT 6.2 Astra (7.2x)')
+    expect(registry['gpt-6.2-astra'].modalities.input).toEqual(['text', 'image'])
   })
 
   test('carries limit and modalities', () => {
