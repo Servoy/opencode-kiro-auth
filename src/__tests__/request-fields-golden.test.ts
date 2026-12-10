@@ -114,7 +114,7 @@ const EXPECTED_BLOCKS_NOCATALOG: Record<string, string | undefined> = {
   'gpt-6.2-astra|low|on|none': '{"reasoning":{"effort":"low"}}',
   'gpt-6.2-astra|max|on|none': '{"reasoning":{"effort":"max"}}',
   'gpt-6.2-astra|xhigh|on|4096': '{"reasoning":{"effort":"xhigh"},"max_tokens":4096}',
-  'gpt-6.2-astra|default|off|4096': '{"reasoning":{"effort":"none"},"max_tokens":4096}',
+  'gpt-6.2-astra|default|off|4096': '{"max_tokens":4096}',
   'claude-sonnet-4|default|on|none': undefined,
   'claude-sonnet-4|low|on|none': undefined,
   'claude-sonnet-4|max|on|none': undefined,

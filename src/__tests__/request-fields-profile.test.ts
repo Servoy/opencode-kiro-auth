@@ -22,6 +22,14 @@ describe('the built-in profile', () => {
     expect(profile.acceptsBlock).toBe(true)
   })
 
+  test('gives Astra no off channel, because its catalog enum has no none', () => {
+    const astra = RequestFieldsProfile.fromBuiltIn('gpt-6.2-astra')
+
+    expect(astra.channel).toBe('reasoning')
+    expect(astra.offChannel).toBeUndefined()
+    expect(RequestFieldsProfile.fromBuiltIn('gpt-6-luna').offChannel).toBe('none')
+  })
+
   test('keeps Claude on output_config with no off', () => {
     const profile = RequestFieldsProfile.fromBuiltIn('claude-sonnet-5')
 

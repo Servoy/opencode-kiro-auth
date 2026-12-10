@@ -8,6 +8,12 @@ export type OffChannel = 'disabled' | 'none'
 /** Effort a thinking request falls back to when it names none. */
 const DEFAULT_THINKING_EFFORT: Effort = 'medium'
 
+/**
+ * GPT models whose catalog effort enum has no `none`, so the built-in profile has no
+ * confirmed way to switch their reasoning off. Sending `none` anyway would be a 400.
+ */
+const GPT_WITHOUT_OFF_CHANNEL = new Set(['gpt-6.2-astra'])
+
 /** What a model's request fields accept, from its catalog schema or the built-in lists. */
 export class RequestFieldsProfile {
   private constructor(
@@ -54,7 +60,7 @@ export class RequestFieldsProfile {
     return new RequestFieldsProfile(
       gpt ? 'reasoning' : 'output_config',
       efforts,
-      gpt ? 'none' : undefined,
+      gpt && !GPT_WITHOUT_OFF_CHANNEL.has(kiroModel) ? 'none' : undefined,
       true,
       Number.POSITIVE_INFINITY,
       true
