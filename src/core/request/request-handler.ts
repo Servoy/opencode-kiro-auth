@@ -127,6 +127,39 @@ function logPassthrough(url: string): void {
   logger.warn(`Kiro fetch passthrough: ${host} is not a Kiro endpoint, forwarding unhandled`)
 }
 
+let rewriteLogged = false
+
+/**
+ * Say once per process that another plugin rewrote the request URL. Once, because
+ * every request through the proxy is rewritten and the line would drown the log;
+ * host and path only, because a proxy's query string can carry a key.
+ *
+ * @param url the URL the request arrived with
+ * @param kiroUrl the Kiro upstream it was unwrapped to
+ */
+function logRewrittenUrl(url: string, kiroUrl: string): void {
+  if (rewriteLogged) return
+  rewriteLogged = true
+  logger.info(
+    `[URL] request URL was rewritten; using the Kiro upstream it carries: ${hostAndPath(kiroUrl)} (arrived as ${hostAndPath(url)})`
+  )
+}
+
+/** Test-only: forget that the rewrite was already logged. */
+export function resetRewriteLogForTest(): void {
+  rewriteLogged = false
+}
+
+/** `host/path` of a URL, without scheme, query or credentials; the input when it does not parse. */
+function hostAndPath(url: string): string {
+  try {
+    const u = new URL(url)
+    return `${u.host}${u.pathname}`
+  } catch {
+    return url.split(/[?#]/)[0] ?? url
+  }
+}
+
 /**
  * Everything OpenCode sends, minus the bulk.
  *
@@ -227,11 +260,7 @@ export class RequestHandler {
       logPassthrough(url)
       return fetch(input, init)
     }
-    if (kiroUrl !== url) {
-      logger.debug(
-        `[URL] request URL was rewritten; using the Kiro upstream it carries: ${kiroUrl}`
-      )
-    }
+    if (kiroUrl !== url) logRewrittenUrl(url, kiroUrl)
 
     const sessionId = extractSessionId(init?.headers)
 

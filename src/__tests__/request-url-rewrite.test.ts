@@ -1,14 +1,15 @@
 import { afterEach, describe, expect, mock, test } from 'bun:test'
 
 const warnings: string[] = []
-const debugs: string[] = []
+const infos: string[] = []
 
 mock.module('../plugin/logger.js', () => ({
-  debug: (message: string) => {
-    debugs.push(message)
-  },
+  debug: () => {},
   error: () => {},
   log: () => {},
+  info: (message: string) => {
+    infos.push(message)
+  },
   warn: (message: string) => {
     warnings.push(message)
   },
@@ -19,13 +20,15 @@ mock.module('../plugin/logger.js', () => ({
   logApiResponse: () => {}
 }))
 
-const { RequestHandler } = await import('../core/request/request-handler.js')
+const { RequestHandler, resetRewriteLogForTest } =
+  await import('../core/request/request-handler.js')
 
 const originalFetch = globalThis.fetch
 afterEach(() => {
   globalThis.fetch = originalFetch
   warnings.length = 0
-  debugs.length = 0
+  infos.length = 0
+  resetRewriteLogForTest()
 })
 
 function createHandler() {
@@ -86,6 +89,29 @@ describe('a request whose URL was rewritten', () => {
     )
 
     expect(fetched).toBe(0)
+  })
+
+  test('says so once at info level, with host and path but never the proxy query string', async () => {
+    const handler = createHandler()
+    handler.handleKiroRequest = async () => new Response('handled', { status: 200 })
+    const rewritten =
+      'http://127.0.0.1:18789/bili/https://q.us-east-1.amazonaws.com/chat/completions?key=SECRET'
+
+    await handler.handle(rewritten, { body: '{}' }, () => {})
+    await handler.handle(rewritten, { body: '{}' }, () => {})
+
+    expect(infos).toHaveLength(1)
+    expect(infos[0]).toContain('q.us-east-1.amazonaws.com/chat/completions')
+    expect(infos[0]).toContain('127.0.0.1:18789/bili/')
+    expect(infos[0]).not.toContain('SECRET')
+    expect(infos[0]).not.toContain('key=')
+  })
+
+  test('a direct Kiro URL is not reported as rewritten', async () => {
+    const handler = createHandler()
+    handler.handleKiroRequest = async () => new Response('handled', { status: 200 })
+    await handler.handle('https://q.us-east-1.amazonaws.com/chat', { body: '{}' }, () => {})
+    expect(infos).toHaveLength(0)
   })
 
   test('a URL that is not Kiro is still passed through untouched', async () => {

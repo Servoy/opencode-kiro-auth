@@ -283,7 +283,7 @@ the proxy forwarded an OpenAI-shaped request to Kiro, which answered with
 The plugin now recognises a request whose URL was rewritten and unwraps it to
 the Kiro upstream it carries, so this no longer depends on the other plugin
 behaving. A `[URL] request URL was rewritten` line in `kiro-plugin.log` says
-the unwrapping happened.
+the unwrapping happened; it is written once per process, with host and path only.
 
 ### Note: `/connect` vs `opencode auth login`
 
