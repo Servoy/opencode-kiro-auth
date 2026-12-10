@@ -115,6 +115,7 @@ export const MODEL_MAPPING: Record<string, string> = {
   'claude-opus-5-thinking': 'claude-opus-5',
   'claude-opus-5-5': 'claude-opus-5.5',
   'claude-opus-5-5-thinking': 'claude-opus-5.5',
+  'claude-fable-5-1': 'claude-fable-5.1',
   'claude-fable-5-2': 'claude-fable-5.2',
 
   // Retired `-1m` slugs, kept resolvable for saved configs. Kiro serves one model
@@ -145,6 +146,7 @@ export const MODEL_MAPPING: Record<string, string> = {
   'minimax-m2.1': 'minimax-m2.1',
   'qwen3-coder-next': 'qwen3-coder-next',
   'kimi-k3': 'kimi-k3',
+  'amazon-ergo': 'amazon-ergo',
   // Ids Kiro has since renamed away. Kept resolvable so an old saved config
   // fails with a clear reason rather than "Unsupported model"; never advertised,
   // because the inference endpoint answers every one of them with "Invalid model

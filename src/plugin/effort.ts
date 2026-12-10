@@ -27,7 +27,8 @@ export const THINKING_BUDGETS: Readonly<Record<Effort, number>> = {
 
 /**
  * Models that support the 5-value effort enum (including xhigh).
- * Per Kiro's effort docs, this is opus-4.7/4.8/5/5.5, sonnet-5/5.5 and GPT-5.6.
+ * Per Kiro's effort docs, this is opus-4.7/4.8/5/5.5, sonnet-5/5.5 and GPT-5.6;
+ * Fable 5.2 and the GPT 6 models follow the catalog fixture from PR #6, not a live catalog.
  */
 const XHIGH_CAPABLE_MODELS = new Set([
   'claude-opus-4.7',

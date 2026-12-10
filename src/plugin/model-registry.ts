@@ -156,6 +156,15 @@ export const MODEL_SPECS: Record<string, ModelSpec> = {
     limit: CONTEXT_1M_128K_OUT,
     modalities: MULTIMODAL
   },
+  // Enterprise only, US geography only. kiro.dev documents the id, the 1M window and
+  // the 6x rate; it does not state the output ceiling or the input types, so those
+  // are the plugin's defaults until the account catalog corrects them.
+  'claude-fable-5-1': {
+    name: 'Claude Fable 5.1',
+    rate: '6.0x',
+    limit: CONTEXT_1M,
+    modalities: TEXT_ONLY
+  },
   'claude-fable-5-2': {
     name: 'Claude Fable 5.2',
     rate: '6.0x',
@@ -189,6 +198,15 @@ export const MODEL_SPECS: Record<string, ModelSpec> = {
     name: 'Qwen3 Coder Next',
     rate: '0.05x',
     limit: { context: 256000, output: 64000 },
+    modalities: TEXT_ONLY
+  },
+  // Preview and a Kiro Excluded Model. US profiles from Pro up; opt-in through model
+  // governance on an EU profile. kiro.dev documents the id, the 1M window and the
+  // 1.2x rate, not the output ceiling or the input types: defaults until the catalog.
+  'amazon-ergo': {
+    name: 'Amazon Ergo',
+    rate: '1.2x',
+    limit: CONTEXT_1M,
     modalities: TEXT_ONLY
   },
   // Experimental, US geography only, and a Kiro Excluded Model (no AWS output indemnity).

@@ -5,14 +5,14 @@
 [![license](https://img.shields.io/npm/l/@servoy/opencode-kiro-auth)](https://www.npmjs.com/package/@servoy/opencode-kiro-auth)
 
 OpenCode plugin for AWS Kiro (CodeWhisperer). It exposes every model Kiro
-serves — Claude Opus, Sonnet and Haiku, OpenAI's GPT-5.6 tiers, and the open-weight
-models (DeepSeek, GLM, Kimi, MiniMax, Qwen) — each with its own reasoning dial. Works on
+serves — Claude Fable, Opus, Sonnet and Haiku, OpenAI's GPT-5.6 and GPT 6 models, and the
+open-weight models (Amazon Ergo, DeepSeek, GLM, Kimi, MiniMax, Qwen) — each with its own reasoning dial. Works on
 both OpenCode v1 and v2 hosts from the same build.
 
 ## Features
 
-- **Every Kiro model**: Claude Opus/Sonnet/Haiku, the GPT-5.6 tiers (Sol, Terra,
-  Luna) and the open-weight models, discovered from Kiro's own catalog so each
+- **Every Kiro model**: Claude Fable/Opus/Sonnet/Haiku, the GPT-5.6 tiers (Sol, Terra,
+  Luna), GPT 6 Luna and GPT 6.2 Astra, and the open-weight models, discovered from Kiro's own catalog so each
   carries its real context window and capabilities.
 - **v1 and v2 hosts**: One build runs on both OpenCode generations; the host
   binding differs, the request core is shared.
@@ -125,8 +125,20 @@ comes from the same schema: `output_config.effort` or `reasoning.effort`. Once t
 catalog is read, a level a model lacks is sent as the nearest one below it, and
 `max_tokens` goes only to models whose schema accepts it.
 
-Kimi K3 is experimental, available only in Kiro's US geography, and is a
-[Kiro Excluded Model](https://kiro.dev/docs/models/available-models/#kiro-excluded-models).
+Some models are not served to every account:
+
+- Claude Fable 5.1 and 5.2, GPT 6 Luna and GPT 6.2 Astra are for Kiro Enterprise organizations
+  and run in the US geography only. An administrator has to approve them in model governance.
+  Fable 5.2, GPT 6 Luna and GPT 6.2 Astra are in Preview.
+- Amazon Ergo is in Preview. On a US profile it is open to the paid tiers; on an EU profile it
+  is opt-in through model governance and runs on Global cross-region inference.
+- Kimi K3 is available only in Kiro's US geography.
+
+Preview and experimental models, and Kimi K3, are
+[Kiro Excluded Models](https://kiro.dev/docs/models/available-models/#kiro-excluded-models).
+An account that is not served a model gets Kiro's `Invalid model ID` answer for it.
+For Fable 5.1 and Amazon Ergo the plugin only knows what kiro.dev documents (id, 1M window,
+rate); the output limit and input types come from the account catalog once it is read.
 
 Temperature and top_p do nothing: CodeWhisperer has no such fields, and the
 plugin says so, so OpenCode stops offering them.

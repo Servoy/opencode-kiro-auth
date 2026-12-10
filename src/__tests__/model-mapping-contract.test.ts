@@ -3,8 +3,8 @@ import { MODEL_MAPPING } from '../constants.js'
 import { MODEL_SPECS } from '../plugin/model-registry.js'
 
 /**
- * What Kiro publishes, from kiro.dev/docs/models on 2026-12-07 (page updated
- * 2026-11-27).
+ * What Kiro publishes, from kiro.dev/docs/models on 2026-12-10 (page updated
+ * 2026-12-10).
  *
  * Deliberately NOT the account's own ListAvailableModels response. The catalog
  * is per-account — an API-key account and a subscription account are served
@@ -20,6 +20,8 @@ const SERVED_BY_KIRO: Record<string, { context: number; output: number; rate: nu
   // 0.06x is the short-context rate; over 100K tokens Kiro bills 0.3x, a split
   // not modelled here (as with GPT-5.6). The tier price is the one advertised.
   'claude-haiku-5.5': { context: 1000000, output: 64000, rate: 0.06 },
+  // Output is not documented for 5.1 or Ergo; 64000 is the plugin's default for both.
+  'claude-fable-5.1': { context: 1000000, output: 64000, rate: 6 },
   'claude-fable-5.2': { context: 1000000, output: 64000, rate: 6 },
   'claude-opus-4.5': { context: 200000, output: 64000, rate: 2.2 },
   'claude-opus-4.6': { context: 1000000, output: 64000, rate: 2.2 },
@@ -40,6 +42,7 @@ const SERVED_BY_KIRO: Record<string, { context: number; output: number; rate: nu
   // Experimental, US geography only, and a Kiro Excluded Model — but documented
   // on kiro.dev, which is the bar for this list (whether a given account can
   // reach it is the service's call, answered with "Invalid model ID").
+  'amazon-ergo': { context: 1000000, output: 64000, rate: 1.2 },
   'kimi-k3': { context: 1000000, output: 131072, rate: 2.4 },
   'minimax-m2.1': { context: 196000, output: 64000, rate: 0.15 },
   'minimax-m2.5': { context: 196000, output: 64000, rate: 0.25 },
