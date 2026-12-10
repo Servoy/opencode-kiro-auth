@@ -22,10 +22,20 @@ const NOW = 1_800_000_000_000
  * OpenCode 2.0.29 writes them. Messages carry the same JSON keys a real
  * assistant message has: model.providerID, finish, tokens, content[].
  */
-function fixtureDb(): { dir: string; path: string; add: (row: FixtureMessage) => void } {
+function fixtureDb(opts: { parts?: boolean } = {}): {
+  dir: string
+  path: string
+  add: (row: FixtureMessage) => void
+} {
   const dir = mkdtempSync(join(tmpdir(), 'kiro-ocdb-'))
   const path = join(dir, 'opencode.db')
   const db = openDatabase(path)
+  if (opts.parts) {
+    db.exec(`CREATE TABLE session_part (
+      message_id TEXT NOT NULL, session_id TEXT NOT NULL, ordinal INTEGER NOT NULL,
+      type TEXT NOT NULL, call_id TEXT, time_created INTEGER NOT NULL,
+      time_updated INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (message_id, ordinal))`)
+  }
   db.exec(
     `CREATE TABLE session_v2 (id TEXT PRIMARY KEY, parent_id TEXT, time_updated INTEGER NOT NULL)`
   )
@@ -59,15 +69,33 @@ function fixtureDb(): { dir: string; path: string; add: (row: FixtureMessage) =>
                 cache: { read: 0, write: 0 }
               }
             }),
-        content: (row.tools ?? []).map((name) => ({
-          type: 'tool',
-          name,
-          state: { input: { secret: 'x' } }
-        }))
+        content: opts.parts
+          ? []
+          : (row.tools ?? []).map((name) => ({
+              type: 'tool',
+              name,
+              state: { input: { secret: 'x' } }
+            }))
       }
+      const id = `m${n++}`
       db.prepare(
         'INSERT INTO session_message (id, session_id, type, time_created, data) VALUES (?, ?, ?, ?, ?)'
-      ).run(`m${n++}`, row.session, row.type ?? 'assistant', row.at ?? NOW, JSON.stringify(data))
+      ).run(id, row.session, row.type ?? 'assistant', row.at ?? NOW, JSON.stringify(data))
+      if (opts.parts) {
+        ;(row.tools ?? []).forEach((name, i) => {
+          db.prepare(
+            'INSERT INTO session_part (message_id, session_id, ordinal, type, time_created, time_updated, data) VALUES (?, ?, ?, ?, ?, ?, ?)'
+          ).run(
+            id,
+            row.session,
+            i,
+            'tool',
+            row.at ?? NOW,
+            row.at ?? NOW,
+            JSON.stringify({ name, state: { status: row.status ?? 'completed' } })
+          )
+        })
+      }
     }
   }
 }
@@ -82,6 +110,7 @@ interface FixtureMessage {
   input?: number
   output?: number
   tools?: string[]
+  status?: string
   at?: number
 }
 
@@ -205,6 +234,57 @@ describe('readInsights against an OpenCode-shaped db', () => {
       .prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")
       .all() as Array<{ name: string }>
     expect(rows.map((r) => r.name)).toEqual(['session_message', 'session_v2'])
+  })
+})
+
+describe('tools in session_part (OpenCode >= 2.4, content[] empty)', () => {
+  test('counts every tool part per root, folding children, whatever its status', () => {
+    const f = fixtureDb({ parts: true })
+    dirs.push(f.dir)
+    f.add({ session: 'root', finish: 'tool-calls', tools: ['read', 'shell'] })
+    f.add({ session: 'root', finish: 'tool-calls', tools: ['shell'], status: 'error' })
+    f.add({
+      session: 'child',
+      parent: 'root',
+      finish: 'tool-calls',
+      tools: ['shell'],
+      status: 'running'
+    })
+    f.add({ session: 'other', provider: 'minimax', finish: 'stop', tools: ['grep'] })
+    f.add({ session: 'old', finish: 'stop', tools: ['edit'], at: NOW - 10 * DAY })
+
+    const r = readInsights(f.path, ['root'], 7, NOW)!
+    const s = r.sessions.get('root')!
+    expect(s.tools).toEqual([
+      { name: 'shell', count: 3 },
+      { name: 'read', count: 1 }
+    ])
+    expect(s.toolCalls).toBe(4)
+    expect(r.window.tools).toEqual({ totalCalls: 4, items: s.tools })
+  })
+
+  test('a message without part rows falls back to content[] and is never counted twice', () => {
+    const f = fixtureDb()
+    dirs.push(f.dir)
+    f.add({ session: 's', finish: 'stop', tools: ['read'] })
+    const db = openDatabase(f.path)
+    db.exec(`CREATE TABLE session_part (
+      message_id TEXT NOT NULL, session_id TEXT NOT NULL, ordinal INTEGER NOT NULL,
+      type TEXT NOT NULL, call_id TEXT, time_created INTEGER NOT NULL,
+      time_updated INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (message_id, ordinal))`)
+    // m0 has content[] = [read]; its part rows say shell twice: parts win, no sum of both.
+    for (const i of [0, 1]) {
+      db.prepare("INSERT INTO session_part VALUES ('m0', 's', ?, 'tool', NULL, ?, ?, ?)").run(
+        i,
+        NOW,
+        NOW,
+        JSON.stringify({ name: 'shell' })
+      )
+    }
+    db.close()
+    expect(readInsights(f.path, ['s'], 7, NOW)!.sessions.get('s')!.tools).toEqual([
+      { name: 'shell', count: 2 }
+    ])
   })
 })
 

@@ -263,7 +263,8 @@ function readParents(db: SqliteDatabase, since: number): Map<string, string> {
 function readMessages(db: SqliteDatabase, since: number): MessageRow[] {
   const rows = db
     .prepare(
-      `SELECT m.session_id AS sid,
+      `SELECT m.id AS mid,
+              m.session_id AS sid,
               m.time_created AS created,
               json_extract(m.data, '$.finish') AS finish,
               json_type(m.data, '$.tokens') AS tokens_type,
@@ -280,6 +281,7 @@ function readMessages(db: SqliteDatabase, since: number): MessageRow[] {
           AND json_extract(m.data, '$.model.providerID') = 'kiro'`
     )
     .all(since) as Array<Record<string, unknown>>
+  const partTools = readPartTools(db, since)
   return rows.map((r) => ({
     sessionId: String(r.sid),
     timeCreated: Number(r.created) || 0,
@@ -289,8 +291,47 @@ function readMessages(db: SqliteDatabase, since: number): MessageRow[] {
     cacheRead: Number(r.tcr) || 0,
     cacheWrite: Number(r.tcw) || 0,
     tokensReported: r.tokens_type === 'object',
-    tools: parseToolNames(r.tools)
+    // OpenCode >= 2.4 keeps tools in session_part; older messages still carry them in content[].
+    tools: partTools.get(String(r.mid)) ?? parseToolNames(r.tools)
   }))
+}
+
+/**
+ * Tool names per message from `session_part` (OpenCode >= 2.4), in one query.
+ *
+ * Every tool part counts once whatever its status (completed, error, running):
+ * the call was made, and the old content[] route listed a call as soon as it
+ * was issued too. Driven from the windowed messages so the big part table is
+ * reached through its (message_id, ordinal) key, never scanned.
+ *
+ * @param db open opencode.db
+ * @param since earliest message time_created, ms
+ * @returns message id → tool names; absent when the message has no tool parts
+ */
+function readPartTools(db: SqliteDatabase, since: number): Map<string, string[]> {
+  const out = new Map<string, string[]>()
+  const hasParts = db
+    .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'session_part'")
+    .get()
+  if (!hasParts) return out
+  const rows = db
+    .prepare(
+      `SELECT p.message_id AS mid, json_extract(p.data, '$.name') AS name
+         FROM session_message m
+         JOIN session_part p ON p.message_id = m.id
+        WHERE m.type = 'assistant'
+          AND m.time_created >= ?
+          AND json_extract(m.data, '$.model.providerID') = 'kiro'
+          AND p.type = 'tool'`
+    )
+    .all(since) as Array<{ mid: string; name: unknown }>
+  for (const r of rows) {
+    if (typeof r.name !== 'string') continue
+    const list = out.get(r.mid)
+    if (list) list.push(r.name)
+    else out.set(r.mid, [r.name])
+  }
+  return out
 }
 
 function parseToolNames(raw: unknown): string[] {
