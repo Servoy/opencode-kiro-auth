@@ -70,8 +70,22 @@ export class AuthHandler {
     private config: any,
     private repository: AccountRepository,
     /** Provider id, to read the host's auth entry during reconcile. */
-    private providerId: string = 'kiro'
+    private providerId: string = 'kiro',
+    /**
+     * How to tell whether the host still holds a Kiro credential. V1 hosts
+     * keep provider auth in auth.json; V2 hosts keep it in their own
+     * integration store and pass a probe backed by `connection.active`.
+     */
+    private hostCredentialProbe?: () => boolean | Promise<boolean>
   ) {}
+
+  /**
+   * V2 binding: check the host's integration connection instead of auth.json,
+   * so an API-key sign-in stored by v2 is not mistaken for a withdrawn key.
+   */
+  setHostCredentialProbe(probe: () => boolean | Promise<boolean>): void {
+    this.hostCredentialProbe = probe
+  }
 
   async initialize(showToast?: ToastFunction): Promise<void> {
     const { syncFromKiroCli } = await import('../../plugin/sync/kiro-cli.js')
@@ -195,7 +209,20 @@ export class AuthHandler {
    */
   private async reconcileApiKeyWithHost(): Promise<void> {
     if (configuredApiKey(this.config)) return
-    if (hostHasCredential(this.providerId)) return
+    let hostCredentialPresent: boolean
+    try {
+      hostCredentialPresent = this.hostCredentialProbe
+        ? await this.hostCredentialProbe()
+        : hostHasCredential(this.providerId)
+    } catch (e) {
+      // Keep the stored key if the host cannot answer; deleting on a
+      // probe failure would silently log the user out.
+      logger.warn('API key reconcile: host credential check failed; keeping stored accounts', {
+        error: e instanceof Error ? e.message : String(e)
+      })
+      return
+    }
+    if (hostCredentialPresent) return
 
     let accounts: ManagedAccount[]
     try {

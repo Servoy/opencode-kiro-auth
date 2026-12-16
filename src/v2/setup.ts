@@ -46,21 +46,6 @@ export function createV2Setup(id: string) {
     const authHandler = new AuthHandler(config, repository, id)
     const accountManager = await AccountManager.loadFromDisk(config.account_selection_strategy)
     authHandler.setAccountManager(accountManager)
-    await authHandler.initialize(toast)
-    logAccountDiagnostics(accountManager.getAccounts(), config.auto_sync_kiro_cli === true)
-
-    const requestHandler = new RequestHandler(
-      accountManager,
-      config,
-      repository,
-      undefined,
-      ctx.location.directory
-    )
-
-    const baseURL = KIRO_CONSTANTS.BASE_URL.replace('/generateAssistantResponse', '').replace(
-      '{{region}}',
-      config.default_region || 'us-east-1'
-    )
 
     const registrations: V2Registration[] = []
 
@@ -77,9 +62,29 @@ export function createV2Setup(id: string) {
     })
     await ctx.integration.reload()
 
-    const hasUsableAccount = accountManager.getCurrentOrNext() !== null
+    // V2 keeps the sign-in credential in the host's integration store, not in
+    // auth.json. Read the active connection before initialize so the API-key
+    // reconcile sees it and does not drop a key that is still signed in.
     const hostConnection = await ctx.integration.connection.active(id).catch(() => undefined)
+    authHandler.setHostCredentialProbe(() => hostConnection !== undefined)
+    await authHandler.initialize(toast)
+    logAccountDiagnostics(accountManager.getAccounts(), config.auto_sync_kiro_cli === true)
+
+    const hasUsableAccount = accountManager.getCurrentOrNext() !== null
     const willNotRegister = warnIfProviderWillNotRegister(hasUsableAccount, !!hostConnection)
+
+    const requestHandler = new RequestHandler(
+      accountManager,
+      config,
+      repository,
+      undefined,
+      ctx.location.directory
+    )
+
+    const baseURL = KIRO_CONSTANTS.BASE_URL.replace('/generateAssistantResponse', '').replace(
+      '{{region}}',
+      config.default_region || 'us-east-1'
+    )
 
     // Tell the host, not just the log. A `needs_auth` status makes it render a
     // sign-in prompt; without a connection to attach it to there is nothing to
