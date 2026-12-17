@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import { applyQuotaSuffix, usageSuffix } from '../plugin/quota-suffix.js'
 
-function mgr(accounts: Array<{ usedCount?: number; limitCount?: number }>): any {
+function mgr(
+  accounts: Array<{ usedCount?: number; limitCount?: number; overageRate?: number }>
+): any {
   return { getAccounts: () => accounts }
 }
 
@@ -12,6 +14,22 @@ describe('usageSuffix', () => {
 
   test('is empty when no account has a limit yet', () => {
     expect(usageSuffix(mgr([{ usedCount: 0, limitCount: 0 }]))).toBe('')
+  })
+
+  test('prices the spent credits at the overage rate when it is known', () => {
+    expect(usageSuffix(mgr([{ usedCount: 25, limitCount: 100, overageRate: 0.04 }]))).toBe(
+      '· 25% · $1.00'
+    )
+  })
+
+  test('rounds the dollar figure to cents', () => {
+    expect(usageSuffix(mgr([{ usedCount: 9.36, limitCount: 10000, overageRate: 0.04 }]))).toBe(
+      '· 0% · $0.37'
+    )
+  })
+
+  test('keeps a non-positive rate out of the suffix', () => {
+    expect(usageSuffix(mgr([{ usedCount: 25, limitCount: 100, overageRate: 0 }]))).toBe('· 25%')
   })
 })
 

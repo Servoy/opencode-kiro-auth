@@ -165,11 +165,15 @@ export function updateAccountQuota(
     usedCount: usage.usedCount || 0,
     limitCount: usage.limitCount || 0,
     email: usage.email,
-    overageEnabled
+    overageEnabled,
+    // Same keep-previous rule as overageEnabled: a param combination that omits
+    // the rate must not wipe one an earlier sync read.
+    overageRate: typeof usage.overageRate === 'number' ? usage.overageRate : account.overageRate
   }
   account.usedCount = meta.usedCount
   account.limitCount = meta.limitCount
   account.overageEnabled = overageEnabled
+  account.overageRate = meta.overageRate
   account.usageUpdatedAt = Date.now()
   if (usage.email) account.email = usage.email
   if (accountManager) accountManager.updateUsage(account.id, meta)
