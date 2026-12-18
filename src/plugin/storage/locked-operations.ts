@@ -1,4 +1,5 @@
 import { existsSync, promises as fs } from 'node:fs'
+import { dirname } from 'node:path'
 import lockfile from 'proper-lockfile'
 import { isPermanentError } from '../health'
 import * as logger from '../logger'
@@ -35,19 +36,24 @@ export async function withDatabaseLock<T>(
   const ahead = inFlight
   inFlight++
 
-  const chainStart = Date.now()
-  await prev
-  const chainWait = Date.now() - chainStart
-
-  if (!existsSync(dbPath)) {
-    const dir = dbPath.substring(0, dbPath.lastIndexOf('/'))
-    await fs.mkdir(dir, { recursive: true })
-    await fs.writeFile(dbPath, '')
-  }
-
+  // One outer finally guards the whole operation: anything that throws before
+  // the lockfile try (the chain wait, creating the DB file — a bad path used to
+  // land here) must still resolve the chain. A single unresolved link would
+  // hang every later write in this process behind it forever.
   let release: (() => Promise<void>) | null = null
-  const waitStart = Date.now()
   try {
+    const chainStart = Date.now()
+    await prev
+    const chainWait = Date.now() - chainStart
+
+    if (!existsSync(dbPath)) {
+      // dirname, not substring-on-'/': Windows paths carry backslashes and the
+      // old split yielded '' → mkdir('') → ENOENT on every fresh DB on Windows.
+      await fs.mkdir(dirname(dbPath), { recursive: true })
+      await fs.writeFile(dbPath, '')
+    }
+
+    const waitStart = Date.now()
     release = await lockfile.lock(dbPath, LOCK_OPTIONS)
     const fileWait = Date.now() - waitStart
     const workStart = Date.now()
