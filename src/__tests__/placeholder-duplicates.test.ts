@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { KiroDatabase } from '../plugin/storage/sqlite.js'
 import { makePlaceholderEmail } from '../plugin/sync/kiro-cli-parser.js'
 import type { ManagedAccount } from '../plugin/types.js'
+import { closeDbAndRemoveDir } from './helpers/cleanup.js'
 
 const PROFILE = 'arn:aws:codewhisperer:eu-central-1:428597928572:profile/HE7XVERQ9VXW'
 
@@ -66,9 +67,8 @@ describe('collapsing accounts that piled up', () => {
     db = new KiroDatabase(dbPath)
   })
 
-  afterEach(() => {
-    db.close()
-    rmSync(dir, { recursive: true, force: true })
+  afterEach(async () => {
+    await closeDbAndRemoveDir(db, dir)
   })
 
   function reopen(): KiroDatabase {

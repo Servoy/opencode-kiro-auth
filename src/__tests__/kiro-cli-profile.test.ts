@@ -54,10 +54,17 @@ describe('readActiveProfileArnFromKiroCli', () => {
       JSON.stringify({ arn: 'arn:aws:codewhisperer:eu-central-1:123:profile/ABC' })
     ])
     db.close()
-    await settle() // let Windows release the handle before the reader opens it
 
     const { readActiveProfileArnFromKiroCli } = await import('../plugin/sync/kiro-cli-profile.js')
-    const result = readActiveProfileArnFromKiroCli()
+    // The writer's handle release on Windows can lag ~1s; a reader opened
+    // inside that window hits a transient lock and the function (correctly,
+    // by its own contract) returns undefined. Retry briefly, like production
+    // does on the next sync, instead of flaking on cleanup timing.
+    let result: string | undefined
+    for (let i = 0; i < 10 && result === undefined; i++) {
+      if (i > 0) await settle(200)
+      result = readActiveProfileArnFromKiroCli()
+    }
     expect(result).toBe('arn:aws:codewhisperer:eu-central-1:123:profile/ABC')
     delete process.env.KIROCLI_DB_PATH
   })

@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { accessTokenExpired, decodeRefreshToken, encodeRefreshToken } from '../kiro/auth.js'
 import { KiroTokenRefreshError } from '../plugin/errors.js'
 import { isPermanentError } from '../plugin/health.js'
 import type { KiroAuthDetails } from '../plugin/types.js'
+import { removeDirRobust } from './helpers/cleanup.js'
 
 const realLogger = await import('../plugin/logger.js')
 mock.module('../plugin/logger.js', () => ({
@@ -179,10 +180,12 @@ describe('the Kiro CLI database', () => {
     db.close()
     const previous = process.env.KIROCLI_DB_PATH
     process.env.KIROCLI_DB_PATH = path
-    return run(path).finally(() => {
+    return run(path).finally(async () => {
       if (previous === undefined) delete process.env.KIROCLI_DB_PATH
       else process.env.KIROCLI_DB_PATH = previous
-      rmSync(dir, { recursive: true, force: true })
+      // bun:sqlite releases handles asynchronously on Windows; a plain rmSync
+      // right after the reader closed EBUSY'd both tests in this block.
+      await removeDirRobust(dir)
     })
   }
 
