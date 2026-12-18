@@ -11,6 +11,7 @@ import {
   writeUsageSnapshot
 } from '../plugin/usage-snapshot.js'
 import type { UsageResult } from '../plugin/usage.js'
+import { removeDirRobust } from './helpers/cleanup.js'
 
 function makeAccount(overrides: Partial<ManagedAccount> = {}): ManagedAccount {
   return {
@@ -282,7 +283,10 @@ describe('writeUsageSnapshot insight fields', () => {
       delete process.env.OPENCODE_DB
       resetOpenCodeInsightsForTest()
       oc.close()
-      rmSync(dir, { recursive: true, force: true })
+      // The background insights reader may still hold the fixture db, and
+      // bun:sqlite releases handles asynchronously on Windows — poll instead
+      // of failing the test on a cleanup race.
+      await removeDirRobust(dir)
     }
   })
 
