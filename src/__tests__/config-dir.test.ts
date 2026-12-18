@@ -331,7 +331,12 @@ describe('the config file lists every setting', () => {
     // Checking only that a name appears somewhere let a removed setting sit in
     // the example block, which is the part people copy.
     const { DEFAULT_CONFIG } = await import('../plugin/config/schema.js')
-    const readme = readFileSync(join(import.meta.dir, '..', '..', 'README.md'), 'utf-8')
+    // A Windows checkout carries CRLF line endings (core.autocrlf), which the
+    // \n-anchored block regex below would never match.
+    const readme = readFileSync(join(import.meta.dir, '..', '..', 'README.md'), 'utf-8').replace(
+      /\r\n/g,
+      '\n'
+    )
     const block = readme.match(/```json\n(\{\n  "account_selection_strategy"[\s\S]*?)\n```/)
 
     expect(block).not.toBeNull()
