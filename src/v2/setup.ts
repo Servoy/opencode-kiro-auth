@@ -13,6 +13,7 @@ import { getConfigDir } from '../plugin/config/paths.js'
 import { imageCache } from '../plugin/image-cache.js'
 import * as logger from '../plugin/logger.js'
 import { refreshModelCatalog, subscribeCatalogUpdated } from '../plugin/models.js'
+import { usageSuffix } from '../plugin/quota-suffix.js'
 import { clearSdkClientCache } from '../plugin/sdk-client.js'
 import { kiroDb } from '../plugin/storage/sqlite.js'
 import { noopToast, type ToastFn } from '../plugin/toast.js'
@@ -46,21 +47,6 @@ export function createV2Setup(id: string) {
     const authHandler = new AuthHandler(config, repository, id)
     const accountManager = await AccountManager.loadFromDisk(config.account_selection_strategy)
     authHandler.setAccountManager(accountManager)
-    await authHandler.initialize(toast)
-    logAccountDiagnostics(accountManager.getAccounts(), config.auto_sync_kiro_cli === true)
-
-    const requestHandler = new RequestHandler(
-      accountManager,
-      config,
-      repository,
-      undefined,
-      ctx.location.directory
-    )
-
-    const baseURL = KIRO_CONSTANTS.BASE_URL.replace('/generateAssistantResponse', '').replace(
-      '{{region}}',
-      config.default_region || 'us-east-1'
-    )
 
     const registrations: V2Registration[] = []
 
@@ -77,9 +63,29 @@ export function createV2Setup(id: string) {
     })
     await ctx.integration.reload()
 
-    const hasUsableAccount = accountManager.getCurrentOrNext() !== null
+    // V2 keeps the sign-in credential in the host's integration store, not in
+    // auth.json. Read the active connection before initialize so the API-key
+    // reconcile sees it and does not drop a key that is still signed in.
     const hostConnection = await ctx.integration.connection.active(id).catch(() => undefined)
+    authHandler.setHostCredentialProbe(() => hostConnection !== undefined)
+    await authHandler.initialize(toast)
+    logAccountDiagnostics(accountManager.getAccounts(), config.auto_sync_kiro_cli === true)
+
+    const hasUsableAccount = accountManager.getCurrentOrNext() !== null
     const willNotRegister = warnIfProviderWillNotRegister(hasUsableAccount, !!hostConnection)
+
+    const requestHandler = new RequestHandler(
+      accountManager,
+      config,
+      repository,
+      undefined,
+      ctx.location.directory
+    )
+
+    const baseURL = KIRO_CONSTANTS.BASE_URL.replace('/generateAssistantResponse', '').replace(
+      '{{region}}',
+      config.default_region || 'us-east-1'
+    )
 
     // Tell the host, not just the log. A `needs_auth` status makes it render a
     // sign-in prompt; without a connection to attach it to there is nothing to
@@ -114,10 +120,14 @@ export function createV2Setup(id: string) {
       ).catch(() => {})
     }
 
-    const quota = ''
-    const { info, models } = buildV2Provider(id, baseURL, quota)
+    // Live quota-in-model-name (v1 parity): the suffix is derived inside the
+    // transform, so a host replay after reload re-reads the accounts rather
+    // than freezing the registration-time value. The response hook below
+    // reloads the provider and model domains when a response moves it.
+    let lastQuota = usageSuffix(accountManager)
     registrations.push(
       await ctx.provider.transform((editor) => {
+        const { info, models } = buildV2Provider(id, baseURL, usageSuffix(accountManager))
         editor.add({ info, models })
       })
     )
@@ -155,25 +165,27 @@ export function createV2Setup(id: string) {
             headers[key] = value
           })
           event.response = await bridge.handleRequest(url, { body, headers })
+          // The usage tracker refreshes on its own cooldown; this is simply the
+          // next moment we are running after it may have done so. The compare
+          // is a cheap string check, so the domains reload only on change.
+          const quota = usageSuffix(accountManager)
+          if (quota !== lastQuota) {
+            lastQuota = quota
+            ctx.provider
+              .reload()
+              .catch((e: unknown) =>
+                logger.debug(`[V2] provider reload after quota update failed: ${String(e)}`)
+              )
+            ctx.model
+              .reload()
+              .catch((e: unknown) =>
+                logger.debug(`[V2] model reload after quota update failed: ${String(e)}`)
+              )
+          }
         },
         onlyKiro
       )
     )
-
-    // Live quota-in-model-name (v1 parity) is a follow-up: on v2 it must go
-    // through ctx.model.transform, which the host replays on reload, not by
-    // mutating registered objects in place. The subscription is held so cleanup
-    // can abort it once that path lands.
-    const controller = new AbortController()
-    void (async () => {
-      try {
-        for await (const _event of ctx.event.subscribe({ signal: controller.signal })) {
-          // Intentionally idle until the model.transform-based suffix lands.
-        }
-      } catch {
-        // Subscription aborts on cleanup; nothing to recover.
-      }
-    })()
 
     // When the catalog populates (live fetch on the first request, or stored
     // restore in a second project), re-register the provider with the now
@@ -193,7 +205,6 @@ export function createV2Setup(id: string) {
     })
 
     return async () => {
-      controller.abort()
       unsubscribeCatalog()
       for (const registration of registrations) {
         await registration.dispose().catch(() => {})

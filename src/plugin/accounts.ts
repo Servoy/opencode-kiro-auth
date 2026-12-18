@@ -52,6 +52,10 @@ export class AccountManager {
       )
     }
     const rows = kiroDb.getAccounts()
+    // The overage rate is stored per account in account_quota_info, not in the
+    // account row; read it once so a fresh process can price its usage suffix
+    // before the first sync has run.
+    const quotaInfo = kiroDb.getQuotaInfo()
     const accounts: ManagedAccount[] = rows.map((r: any) => ({
       id: r.id,
       email: r.email,
@@ -74,7 +78,8 @@ export class AccountManager {
       usedCount: r.used_count,
       limitCount: r.limit_count,
       // Tri-state: NULL/undefined means no usage sync has read overage yet.
-      overageEnabled: r.overage_enabled == null ? undefined : r.overage_enabled === 1
+      overageEnabled: r.overage_enabled == null ? undefined : r.overage_enabled === 1,
+      overageRate: quotaInfo.get(r.id)?.overageRate
     }))
     return new AccountManager(accounts, strategy || 'sticky')
   }
@@ -197,7 +202,13 @@ export class AccountManager {
   }
   updateUsage(
     id: string,
-    meta: { usedCount: number; limitCount: number; email?: string; overageEnabled?: boolean }
+    meta: {
+      usedCount: number
+      limitCount: number
+      email?: string
+      overageEnabled?: boolean
+      overageRate?: number
+    }
   ): void {
     const a = this.accounts.find((x) => x.id === id)
     if (a) {
@@ -205,6 +216,7 @@ export class AccountManager {
       a.limitCount = meta.limitCount
       if (meta.email) a.email = meta.email
       if (meta.overageEnabled !== undefined) a.overageEnabled = meta.overageEnabled
+      if (meta.overageRate !== undefined) a.overageRate = meta.overageRate
       if (!isPermanentError(a.unhealthyReason)) {
         a.failCount = 0
         a.isHealthy = true

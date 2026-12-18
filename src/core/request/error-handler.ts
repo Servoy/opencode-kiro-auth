@@ -17,10 +17,17 @@ interface ErrorHandlerConfig {
   rate_limit_retry_delay_ms: number
 }
 
+// Longest rate-limit window the plugin will sit through before retrying. Kiro
+// asks for 60s on its per-minute throttles; a window longer than this is not
+// worth parking the session for, so it fails loudly with the real number.
+export const RATE_LIMIT_WAIT_CAP_MS = 90_000
+
 export class ErrorHandler {
   constructor(
     private config: ErrorHandlerConfig,
-    private accountManager: AccountManager
+    private accountManager: AccountManager,
+    // Injectable so tests can assert wait durations without actually sleeping.
+    private sleepFn: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))
   ) {}
 
   async handle(
@@ -120,7 +127,7 @@ export class ErrorHandler {
     }
 
     if (response.status === 429) {
-      const w = parseInt(response.headers.get('retry-after') || '60') * 1000
+      const w = this.parseRetryAfterMs(response)
       logger.warn(`HTTP 429 on ${account.email}: rate limited, retry-after=${Math.ceil(w / 1000)}s`)
       const count = this.accountManager.getAccountCount()
 
@@ -130,14 +137,33 @@ export class ErrorHandler {
         return { shouldRetry: true, switchAccount: true }
       }
 
-      // Single account: nothing to switch to. Retry immediately instead of sleeping,
-      // bounded by rate_limit_max_retries, then fail loudly.
+      // Single account: nothing to switch to. The retry-after window is real —
+      // hammering it immediately burns the whole retry budget inside the first
+      // seconds of it and fails. Wait the window out (when it is within the
+      // cap) instead, and hand the wait back through excludedMs so the request
+      // timeout budget still only counts real request time.
       if (context.retry < this.config.rate_limit_max_retries) {
+        if (w > RATE_LIMIT_WAIT_CAP_MS) {
+          const tooLongMsg =
+            `Rate limited: the server asked for a ${Math.ceil(w / 1000)}s wait, ` +
+            `longer than the ${Math.ceil(RATE_LIMIT_WAIT_CAP_MS / 1000)}s this plugin will sit through. ` +
+            `Add a second Kiro account or retry shortly.`
+          showToast(`429: ${tooLongMsg}`, 'error')
+          return { shouldRetry: false, terminalReason: tooLongMsg }
+        }
         showToast(
-          `429: rate limited (server asked for ${Math.ceil(w / 1000)}s). Retrying now...`,
+          `429: rate limited (server asked for ${Math.ceil(w / 1000)}s). Waiting out the window before retrying...`,
           'warning'
         )
-        return { shouldRetry: true, newContext: { ...context, retry: context.retry + 1 } }
+        await this.sleep(w)
+        return {
+          shouldRetry: true,
+          newContext: {
+            ...context,
+            retry: context.retry + 1,
+            excludedMs: (context.excludedMs ?? 0) + w
+          }
+        }
       }
       const rateLimitedMsg =
         `Rate limited: the server asked for ${Math.ceil(w / 1000)}s after ` +
@@ -266,7 +292,14 @@ export class ErrorHandler {
     )
   }
 
+  // retry-after may be missing or malformed; both fall back to 60s rather
+  // than poisoning the wait with NaN.
+  private parseRetryAfterMs(response: Response): number {
+    const seconds = parseInt(response.headers.get('retry-after') || '', 10)
+    return (Number.isFinite(seconds) ? seconds : 60) * 1000
+  }
+
   private sleep(ms: number): Promise<void> {
-    return new Promise((r) => setTimeout(r, ms))
+    return this.sleepFn(ms)
   }
 }

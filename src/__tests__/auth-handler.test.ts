@@ -28,6 +28,7 @@ mock.module('../kiro/auth.js', () => ({
 
 import { AuthHandler } from '../core/auth/auth-handler.js'
 import type { KiroAuthDetails, ManagedAccount } from '../plugin/types.js'
+import { hostAuthDir } from './helpers/cleanup.js'
 
 function makeAccount(overrides: Partial<ManagedAccount> = {}): ManagedAccount {
   return {
@@ -541,6 +542,7 @@ describe('AuthHandler.initialize reconciles a withdrawn API key', () => {
   const savedEnvKey = process.env.KIRO_API_KEY
   const savedHome = process.env.HOME
   const savedXdg = process.env.XDG_DATA_HOME
+  const savedLocalAppData = process.env.LOCALAPPDATA
   let home: string
 
   beforeEach(() => {
@@ -548,6 +550,11 @@ describe('AuthHandler.initialize reconciles a withdrawn API key', () => {
     home = mkdtempSync(join(tmpdir(), 'kiro-reconcile-'))
     process.env.HOME = home
     process.env.XDG_DATA_HOME = join(home, '.local', 'share')
+    // getOpenCodeAuthPath reads LOCALAPPDATA on Windows — without this the
+    // default credential probe reads the developer's real auth.json instead of
+    // the fixture's, and "host still holds the credential" answers from the
+    // wrong file.
+    if (process.platform === 'win32') process.env.LOCALAPPDATA = join(home, 'AppData', 'Local')
   })
   afterEach(() => {
     if (savedEnvKey === undefined) delete process.env.KIRO_API_KEY
@@ -556,11 +563,13 @@ describe('AuthHandler.initialize reconciles a withdrawn API key', () => {
     else process.env.HOME = savedHome
     if (savedXdg === undefined) delete process.env.XDG_DATA_HOME
     else process.env.XDG_DATA_HOME = savedXdg
+    if (savedLocalAppData === undefined) delete process.env.LOCALAPPDATA
+    else process.env.LOCALAPPDATA = savedLocalAppData
     rmSync(home, { recursive: true, force: true })
   })
 
   function writeHostAuth(entry: unknown): void {
-    const dir = join(home, '.local', 'share', 'opencode')
+    const dir = hostAuthDir(home)
     mkdirSync(dir, { recursive: true })
     const auth = entry === undefined ? {} : { kiro: entry }
     writeFileSync(join(dir, 'auth.json'), JSON.stringify(auth))
@@ -581,12 +590,15 @@ describe('AuthHandler.initialize reconciles a withdrawn API key', () => {
     return { id: acc.id }
   }
 
-  function handlerOver(accountManager: any): AuthHandler {
+  function handlerOver(
+    accountManager: any,
+    hostCredentialProbe?: () => boolean | Promise<boolean>
+  ): AuthHandler {
     const repo =
       new (require('../infrastructure/database/account-repository.js').AccountRepository)(
         new (require('../infrastructure/database/account-cache.js').AccountCache)(0)
       )
-    const h = new AuthHandler({ auto_sync_kiro_cli: false }, repo, 'kiro')
+    const h = new AuthHandler({ auto_sync_kiro_cli: false }, repo, 'kiro', hostCredentialProbe)
     h.setAccountManager(accountManager)
     return h
   }
@@ -626,6 +638,55 @@ describe('AuthHandler.initialize reconciles a withdrawn API key', () => {
     process.env.KIRO_API_KEY = 'ksk_STILLCONFIGURED0000000000000000'
 
     await handlerOver({ getAccounts: () => [], toAuthDetails: () => makeAuth() }).initialize()
+
+    expect(kiroDb.getAccounts().some((r) => r.auth_method === 'apikey')).toBe(true)
+  })
+
+  test('keeps the account when a v2 host probe reports an active connection', async () => {
+    // OpenCode v2 stores the Kiro connection in its own store, not auth.json.
+    // The probe must keep a signed-in API-key account from being deleted.
+    const { kiroDb } = await import('../plugin/storage/sqlite.js')
+    await seedApiKeyAccount()
+    writeHostAuth(undefined)
+    let probed = 0
+
+    await handlerOver({ getAccounts: () => [], toAuthDetails: () => makeAuth() }, () => {
+      probed++
+      return true
+    }).initialize()
+
+    expect(probed).toBe(1)
+    expect(kiroDb.getAccounts().some((r) => r.auth_method === 'apikey')).toBe(true)
+  })
+
+  test('deletes the account when a v2 host probe reports no active connection', async () => {
+    const { kiroDb } = await import('../plugin/storage/sqlite.js')
+    await seedApiKeyAccount()
+    writeHostAuth(undefined)
+    const pool = [makeAccount({ id: 'withdrawn-key', authMethod: 'apikey' })]
+    const removed: string[] = []
+
+    await handlerOver(
+      {
+        getAccounts: () => pool,
+        removeAccount: (a: ManagedAccount) => removed.push(a.id),
+        toAuthDetails: () => makeAuth()
+      },
+      () => false
+    ).initialize()
+
+    expect(kiroDb.getAccounts().some((r) => r.auth_method === 'apikey')).toBe(false)
+    expect(removed).toContain('withdrawn-key')
+  })
+
+  test('keeps the account when the v2 host probe throws', async () => {
+    const { kiroDb } = await import('../plugin/storage/sqlite.js')
+    await seedApiKeyAccount()
+    writeHostAuth(undefined)
+
+    await handlerOver({ getAccounts: () => [], toAuthDetails: () => makeAuth() }, () => {
+      throw new Error('host unavailable')
+    }).initialize()
 
     expect(kiroDb.getAccounts().some((r) => r.auth_method === 'apikey')).toBe(true)
   })

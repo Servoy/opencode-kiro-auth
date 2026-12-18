@@ -194,10 +194,36 @@ describe('ErrorHandler: 403 multi account', () => {
 // ── 429 ───────────────────────────────────────────────────────────────────────
 
 describe('ErrorHandler: 429', () => {
+  function makeSleepSpy() {
+    const waits: number[] = []
+    return {
+      waits,
+      fn: async (ms: number) => {
+        waits.push(ms)
+      }
+    }
+  }
+
+  test('single account waits out the retry-after window, then retries', async () => {
+    const acc = makeAccount()
+    const mgr = new AccountManager([acc])
+    const spy = makeSleepSpy()
+    const handler = new ErrorHandler(defaultConfig, mgr, spy.fn)
+    const res = new Response('', { status: 429, headers: { 'retry-after': '60' } })
+    const result = await handler.handle(null, res, acc, { retry: 0 }, noToast)
+    expect(result.shouldRetry).toBe(true)
+    expect(result.newContext?.retry).toBe(1)
+    // The wait is handed back so the retry strategy does not count it against
+    // the request timeout budget — sitting out the window must not shorten it.
+    expect(result.newContext?.excludedMs).toBe(60_000)
+    expect(spy.waits).toEqual([60_000])
+  })
+
   test('single account is NOT marked rate-limited — nothing to switch to, and marking it made the selector sleep', async () => {
     const acc = makeAccount()
     const mgr = new AccountManager([acc])
-    const handler = new ErrorHandler(defaultConfig, mgr)
+    const spy = makeSleepSpy()
+    const handler = new ErrorHandler(defaultConfig, mgr, spy.fn)
     const res = new Response('', { status: 429, headers: { 'retry-after': '60' } })
     const before = acc.rateLimitResetTime
     const result = await handler.handle(null, res, acc, { retry: 0 }, noToast)
@@ -205,41 +231,72 @@ describe('ErrorHandler: 429', () => {
     expect(acc.rateLimitResetTime).toBe(before)
   })
 
-  test('single account NEVER sleeps — it retries immediately, bounded, then fails', async () => {
+  test('missing or malformed retry-after falls back to 60s, not NaN', async () => {
     const acc = makeAccount()
     const mgr = new AccountManager([acc])
-    const handler = new ErrorHandler(defaultConfig, mgr)
-    const res = () => new Response('', { status: 429, headers: { 'retry-after': '60' } })
-
-    const start = Date.now()
-    const first = await handler.handle(null, res(), acc, { retry: 0 }, noToast)
-    expect(Date.now() - start).toBeLessThan(200)
-    expect(first.shouldRetry).toBe(true)
-    expect(first.newContext?.retry).toBe(1)
-    expect(first.newContext?.excludedMs).toBeUndefined()
-
-    // past rate_limit_max_retries it fails loudly instead of sleeping
-    const last = await handler.handle(
+    const spy = makeSleepSpy()
+    const handler = new ErrorHandler(defaultConfig, mgr, spy.fn)
+    const missing = await handler.handle(
       null,
-      res(),
+      new Response('', { status: 429 }),
+      acc,
+      { retry: 0 },
+      noToast
+    )
+    expect(missing.newContext?.excludedMs).toBe(60_000)
+    const malformed = await handler.handle(
+      null,
+      new Response('', { status: 429, headers: { 'retry-after': 'soon' } }),
+      acc,
+      { retry: 0 },
+      noToast
+    )
+    expect(malformed.newContext?.excludedMs).toBe(60_000)
+  })
+
+  test('single account fails at once when the requested wait exceeds the cap', async () => {
+    const acc = makeAccount()
+    const mgr = new AccountManager([acc])
+    const spy = makeSleepSpy()
+    const handler = new ErrorHandler(defaultConfig, mgr, spy.fn)
+    const res = new Response('', { status: 429, headers: { 'retry-after': '3600' } })
+    const result = await handler.handle(null, res, acc, { retry: 0 }, noToast)
+    expect(result.shouldRetry).toBe(false)
+    expect(result.terminalReason).toMatch(/3600s wait/)
+    expect(spy.waits).toEqual([]) // never park the session for an hour
+  })
+
+  test('single account fails loudly once the retry budget is exhausted, without more waiting', async () => {
+    const acc = makeAccount()
+    const mgr = new AccountManager([acc])
+    const spy = makeSleepSpy()
+    const handler = new ErrorHandler(defaultConfig, mgr, spy.fn)
+    const res = new Response('', { status: 429, headers: { 'retry-after': '60' } })
+    const result = await handler.handle(
+      null,
+      res,
       acc,
       { retry: defaultConfig.rate_limit_max_retries },
       noToast
     )
-    expect(last.shouldRetry).toBe(false)
+    expect(result.shouldRetry).toBe(false)
+    expect(result.terminalReason).toMatch(/account/i)
+    expect(spy.waits).toEqual([])
   })
 
   test('with multiple accounts, switches without sleeping', async () => {
     const acc1 = makeAccount({ id: 'a' })
     const acc2 = makeAccount({ id: 'b' })
     const mgr = new AccountManager([acc1, acc2])
-    const handler = new ErrorHandler(defaultConfig, mgr)
+    const spy = makeSleepSpy()
+    const handler = new ErrorHandler(defaultConfig, mgr, spy.fn)
     const res = new Response('', { status: 429, headers: { 'retry-after': '60' } })
     const start = Date.now()
     const result = await handler.handle(null, res, acc1, { retry: 0 }, noToast)
     const elapsed = Date.now() - start
     expect(result.switchAccount).toBe(true)
     expect(elapsed).toBeLessThan(500) // didn't sleep
+    expect(spy.waits).toEqual([])
   })
 })
 

@@ -56,6 +56,13 @@ export interface ManagedAccount {
    * Undefined until a usage sync has read the account's overage configuration.
    */
   overageEnabled?: boolean
+  /**
+   * Overage price per credit (e.g. 0.04, dollars per credit) from the latest
+   * getUsageLimits read, kept so the usage suffix can price spent credits in
+   * dollars. Undefined until a usage sync has returned it (or, on a fresh
+   * start, until hydrated from account_quota_info).
+   */
+  overageRate?: number
   /** When usage was last read from the service. In-memory only. */
   usageUpdatedAt?: number
   lastUsed?: number

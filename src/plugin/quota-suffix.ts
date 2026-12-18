@@ -2,15 +2,30 @@ import type { AccountManager } from './accounts.js'
 import { summarizeUsage } from './usage.js'
 
 /**
- * The `· NN%` usage suffix appended to model names, or '' when no account has a
- * known limit yet. Kept here (not inline in the v1 hook) so the v2 event loop
- * can reuse the exact same derivation instead of a divergent copy.
+ * The `· NN%` usage suffix appended to model names, or '' when no account has
+ * a known limit yet. When the account's overage rate is known the spent
+ * credits are also priced, Kiro's documented overage price per credit
+ * (e.g. `· 13% · $5.20`). Kept here (not inline in the v1 hook) so the v2
+ * provider transform can reuse the exact same derivation instead of a
+ * divergent copy.
  */
 export function usageSuffix(accountManager: AccountManager): string {
   const account = accountManager.getAccounts().find((a) => (a.limitCount ?? 0) > 0)
   if (!account) return ''
   const { pct } = summarizeUsage(account.usedCount ?? 0, account.limitCount ?? 0)
-  return `· ${pct}%`
+  const usd = usedUsd(account)
+  return usd === '' ? `· ${pct}%` : `· ${pct}% · ${usd}`
+}
+
+/**
+ * Dollar value of the credits spent, at the account's overage rate (what the
+ * same credits would cost bought as overage/add-on credits). '' when no rate
+ * has been read or it cannot price anything.
+ */
+function usedUsd(account: { usedCount?: number; overageRate?: number }): string {
+  const rate = account.overageRate
+  if (typeof rate !== 'number' || rate <= 0) return ''
+  return `$${((account.usedCount ?? 0) * rate).toFixed(2)}`
 }
 
 /**

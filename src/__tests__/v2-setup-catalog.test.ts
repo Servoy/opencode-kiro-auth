@@ -169,6 +169,32 @@ describe('startup catalog discovery', () => {
 
   test('hands discovery a recovery so a lapsed startup token is not a dead end', async () => {
     discoveryCalls = 0
+    // Discovery only fires for a machine that holds an account, so seed one:
+    // leaning on whatever kiro.db a sibling file left behind is exactly the
+    // cross-file dependency --isolate exists to prevent.
+    const { kiroDb } = await import('../plugin/storage/sqlite.js')
+    await kiroDb.upsertAccount({
+      id: 'v2-setup-catalog-test',
+      email: 'catalog@example.com',
+      authMethod: 'idc',
+      // loadFromDisk sweeps idc rows without a profileArn as structural
+      // placeholders — the seed must carry one to survive into the pool.
+      profileArn: 'arn:aws:codewhisperer:eu-central-1:123:profile/TEST',
+      // toAuthDetails → encodeRefreshToken throws 'Missing credentials' on an
+      // idc account without these.
+      clientId: 'test-client-id',
+      clientSecret: 'test-client-secret',
+      region: 'eu-central-1',
+      refreshToken: 'r',
+      accessToken: 'a',
+      expiresAt: Date.now() + 3_600_000,
+      rateLimitResetTime: 0,
+      isHealthy: true,
+      failCount: 0,
+      lastUsed: 0,
+      usedCount: 0,
+      limitCount: 0
+    } as never)
     const setup = createV2Setup('kiro')
     const { ctx } = fakeCtx()
     const cleanup = await setup(ctx as never)

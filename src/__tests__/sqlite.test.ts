@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { KiroDatabase } from '../plugin/storage/sqlite.js'
 import type { ManagedAccount } from '../plugin/types.js'
+import { closeDbAndRemoveDir } from './helpers/cleanup.js'
 
 function makeAccount(overrides: Partial<ManagedAccount> = {}): ManagedAccount {
   return {
@@ -65,9 +66,10 @@ beforeEach(() => {
   db = new KiroDatabase(dbPath)
 })
 
-afterEach(() => {
-  db.close()
-  rmSync(dir, { recursive: true, force: true })
+afterEach(async () => {
+  // bun:sqlite frees handles asynchronously on Windows — closing then deleting
+  // right away EBUSY's ~80 cleanups in this file.
+  await closeDbAndRemoveDir(db, dir)
 })
 
 // ── accounts CRUD ─────────────────────────────────────────────────────────────
