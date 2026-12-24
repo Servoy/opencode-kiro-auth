@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -42,8 +43,11 @@ function ensureUserConfigTemplate(): void {
 
   if (!existsSync(path)) {
     try {
-      mkdirSync(dirname(path), { recursive: true })
-      writeFileSync(path, JSON.stringify(DEFAULT_CONFIG, null, 2), 'utf-8')
+      mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
+      writeFileSync(path, JSON.stringify(DEFAULT_CONFIG, null, 2), {
+        encoding: 'utf-8',
+        mode: 0o600
+      })
       logger.log(`Created default config template at ${path}`)
     } catch (error) {
       logger.warn(`Failed to create config template at ${path}: ${String(error)}`)
@@ -119,8 +123,12 @@ function topUpConfig(path: string, lock: string): void {
       merged[key] = DEFAULT_CONFIG[key as keyof typeof DEFAULT_CONFIG]
     }
     for (const key of retired) delete merged[key]
+    // The rewrite goes through a new file, so carry the user's mode over; the
+    // umask would otherwise decide it.
+    const mode = statSync(path).mode & 0o777
     const tmp = `${path}.${process.pid}.tmp`
-    writeFileSync(tmp, JSON.stringify(merged, null, 2), 'utf-8')
+    writeFileSync(tmp, JSON.stringify(merged, null, 2), { encoding: 'utf-8', mode })
+    chmodSync(tmp, mode)
     renameSync(tmp, path)
     if (missing.length > 0) logger.log('Config: added missing defaults', { settings: missing })
     if (retired.length > 0) logger.log('Config: removed retired settings', { settings: retired })
@@ -138,6 +146,69 @@ function topUpConfig(path: string, lock: string): void {
 
 export function getProjectConfigPath(directory: string): string {
   return join(directory, '.opencode', 'kiro.json')
+}
+
+/**
+ * Whether a URL is an AWS-hosted IAM Identity Center access portal: https on
+ * awsapps.com (`d-xxxxxxxxxx.awsapps.com/start` or a custom subdomain) or on
+ * amazonaws.com (the regional `*.portal.amazonaws.com` endpoint).
+ *
+ * @param raw the URL to check
+ * @returns true only for an https URL on one of those domains
+ */
+export function isAwsPortalUrl(raw: string): boolean {
+  try {
+    const url = new URL(raw)
+    if (url.protocol !== 'https:') return false
+    const host = url.hostname.toLowerCase()
+    return ['awsapps.com', 'amazonaws.com'].some((d) => host === d || host.endsWith(`.${d}`))
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Remove the settings a repository may not decide for whoever opens it. The
+ * project file ships with the code, so it can carry a credential for someone
+ * else's account (`api_key`) or point sign-in at a page the user never chose
+ * (`idc_start_url` off AWS). Every other setting still applies. The same
+ * settings keep working from the user config, the environment and the sign-in
+ * prompt.
+ *
+ * @param project the validated project config
+ * @param path where it was read from, for the warning
+ * @returns the config without those settings
+ */
+export function restrictProjectConfig(
+  project: Partial<KiroConfig>,
+  path: string
+): Partial<KiroConfig> {
+  const { api_key, ...restricted } = project
+  if (api_key !== undefined) {
+    logger.warn(
+      `Project config ${path}: api_key is ignored; set KIRO_API_KEY or api_key in ${getUserConfigPath()}`
+    )
+  }
+  if (restricted.idc_start_url !== undefined && !isAwsPortalUrl(restricted.idc_start_url)) {
+    logger.warn(
+      `Project config ${path}: idc_start_url is not an https AWS access portal URL and is ignored; set it in ${getUserConfigPath()}`
+    )
+    delete restricted.idc_start_url
+  }
+  return restricted
+}
+
+/**
+ * Make a file readable by its owner only. A failure leaves the mode as it was.
+ *
+ * @param path the file to restrict
+ */
+function restrictToOwner(path: string): void {
+  try {
+    chmodSync(path, 0o600)
+  } catch (error) {
+    logger.warn(`Could not restrict ${path} to its owner: ${String(error)}`)
+  }
 }
 
 function loadConfigFile(path: string): Partial<KiroConfig> | null {
@@ -272,12 +343,14 @@ export function loadConfig(directory: string): KiroConfig {
   const userConfig = loadConfigFile(userConfigPath)
   if (userConfig) {
     config = mergeConfigs(config, userConfig)
+    // A file written by an older version is group/world-readable; a key in it must not be.
+    if (userConfig.api_key) restrictToOwner(userConfigPath)
   }
 
   const projectConfigPath = getProjectConfigPath(directory)
   const projectConfig = loadConfigFile(projectConfigPath)
   if (projectConfig) {
-    config = mergeConfigs(config, projectConfig)
+    config = mergeConfigs(config, restrictProjectConfig(projectConfig, projectConfigPath))
   }
 
   config = applyEnvOverrides(config)

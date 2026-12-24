@@ -54,7 +54,7 @@ function persistIdcConfigDefaults(
   if (!changed) return
 
   try {
-    writeFileSync(configPath, JSON.stringify(config, null, 2))
+    writeFileSync(configPath, JSON.stringify(config, null, 2), { mode: 0o600 })
   } catch (e) {
     logger.warn('persistIdcConfigDefaults: write failed', {
       error: e instanceof Error ? e.message : String(e)
@@ -118,12 +118,23 @@ const openBrowser = (url: string) => {
   }
 }
 
-function normalizeStartUrl(raw: string | undefined): string | undefined {
+/**
+ * Normalises an Identity Center start URL to end in `/start`, without query or fragment.
+ *
+ * @param raw the URL as typed or configured; blank means none
+ * @returns the normalised URL, or undefined when blank
+ * @throws when the URL is not https: it is opened in the browser, so a
+ *   non-web scheme must never get that far
+ */
+export function normalizeStartUrl(raw: string | undefined): string | undefined {
   if (!raw) return undefined
   const trimmed = raw.trim()
   if (!trimmed) return undefined
 
   const url = new URL(trimmed)
+  if (url.protocol !== 'https:') {
+    throw new Error('The Identity Center start URL must use https')
+  }
   url.hash = ''
   url.search = ''
 

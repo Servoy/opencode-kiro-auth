@@ -128,7 +128,7 @@ export class KiroDatabase {
   constructor(path: string = DB_PATH) {
     this.path = path
     const dir = join(path, '..')
-    if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
+    if (!existsSync(dir)) mkdirSync(dir, { recursive: true, mode: 0o700 })
     this.db = openDatabase(path)
     this.db.exec('PRAGMA busy_timeout = 5000')
     this.init()

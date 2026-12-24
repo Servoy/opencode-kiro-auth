@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer'
 import {
   appendFileSync,
+  chmodSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -94,12 +95,33 @@ export const cleanupApiLogs = (): void => {
   } catch {}
 }
 
+const restrictedPaths = new Set<string>()
+
+/**
+ * Narrow a path the plugin owns to its owner, once per process. Files and
+ * directories from older versions were created world-readable; doing it on
+ * first touch only keeps the per-line write path free of extra syscalls.
+ *
+ * @param path the file or directory to restrict
+ * @param mode 0o600 for a file, 0o700 for a directory
+ */
+const restrictOnce = (path: string, mode: number): void => {
+  if (restrictedPaths.has(path)) return
+  restrictedPaths.add(path)
+  try {
+    chmodSync(path, mode)
+  } catch {}
+}
+
 const writeToFile = (level: string, message: string, ...args: unknown[]) => {
   try {
     const dir = getLogDir()
-    mkdirSync(dir, { recursive: true })
+    mkdirSync(dir, { recursive: true, mode: 0o700 })
     migrateLegacyLog(dir)
     const path = join(dir, LOG_FILENAME)
+    // Before the rotation, so the generation it renames keeps the narrow mode.
+    restrictOnce(path, 0o600)
+    restrictOnce(`${path}.1`, 0o600)
     rotateIfNeeded(path)
     const timestamp = new Date().toISOString()
     const content = `[${timestamp}] ${level}: ${message} ${args
@@ -117,7 +139,7 @@ const writeToFile = (level: string, message: string, ...args: unknown[]) => {
         return String(a)
       })
       .join(' ')}\n`
-    appendFileSync(path, redactSecrets(content))
+    appendFileSync(path, redactSecrets(content), { mode: 0o600 })
   } catch (e) {}
 }
 
@@ -129,12 +151,13 @@ const writeApiLog = (
 ) => {
   try {
     const dir = getApiLogDir()
-    mkdirSync(dir, { recursive: true })
+    mkdirSync(dir, { recursive: true, mode: 0o700 })
+    restrictOnce(dir, 0o700)
     const prefix = isError ? 'error_' : ''
     const filename = `${prefix}${timestamp}_${type}.json`
     const path = join(dir, filename)
     const content = JSON.stringify(data, binaryToBase64Replacer, 2)
-    writeFileSync(path, redactSecrets(content))
+    writeFileSync(path, redactSecrets(content), { mode: 0o600 })
     cleanupApiLogs()
   } catch (e) {}
 }
