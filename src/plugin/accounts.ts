@@ -26,6 +26,28 @@ export function createDeterministicAccountId(
   return createHash('sha256').update(key).digest('hex')
 }
 
+/**
+ * Orders accounts for the `lowest-usage` strategy: the smallest share of its own
+ * quota spent (`usedCount / limitCount`) first, so accounts of different sizes
+ * drain evenly. An account without a known limit has no share; it sorts after
+ * every account that has one, and among themselves by raw `usedCount`. Ties fall
+ * back to `lastUsed`, least recently used first.
+ *
+ * @param a first account
+ * @param b second account
+ * @returns negative when `a` should be tried before `b`
+ */
+export function compareByUsageShare(a: ManagedAccount, b: ManagedAccount): number {
+  const share = (x: ManagedAccount): number | undefined =>
+    (x.limitCount ?? 0) > 0 ? (x.usedCount || 0) / (x.limitCount as number) : undefined
+  const sa = share(a)
+  const sb = share(b)
+  if (sa !== undefined && sb === undefined) return -1
+  if (sa === undefined && sb !== undefined) return 1
+  const byUsage = sa !== undefined && sb !== undefined ? sa - sb : 0
+  return byUsage || (a.usedCount || 0) - (b.usedCount || 0) || (a.lastUsed || 0) - (b.lastUsed || 0)
+}
+
 export class AccountManager {
   private accounts: ManagedAccount[]
   private cursor: number
@@ -164,9 +186,7 @@ export class AccountManager {
           }
         }
       } else if (this.strategy === 'lowest-usage') {
-        selected = [...available].sort(
-          (a, b) => (a.usedCount || 0) - (b.usedCount || 0) || (a.lastUsed || 0) - (b.lastUsed || 0)
-        )[0]
+        selected = [...available].sort(compareByUsageShare)[0]
       }
     }
     if (!selected) {
@@ -177,7 +197,7 @@ export class AccountManager {
       )
       const freeCandidates = candidates.filter((a) => !this.wouldBillNow(a))
       const fallback = (freeCandidates.length > 0 ? freeCandidates : candidates).sort(
-        (a, b) => (a.usedCount || 0) - (b.usedCount || 0) || (a.lastUsed || 0) - (b.lastUsed || 0)
+        compareByUsageShare
       )[0]
       if (fallback) {
         fallback.isHealthy = true

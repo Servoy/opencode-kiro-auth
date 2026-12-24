@@ -382,6 +382,29 @@ describe('AccountManager: lowest-usage strategy', () => {
   })
 })
 
+describe('AccountManager: lowest-usage ranks by share of own quota', () => {
+  test('a large account with a low share beats a small one that is full', () => {
+    const full = makeAccount({ id: 'full', usedCount: 1000, limitCount: 1000 })
+    const big = makeAccount({ id: 'big', email: 'big@x.com', usedCount: 10000, limitCount: 100000 })
+    const mgr = new AccountManager([full, big], 'lowest-usage')
+    expect(mgr.getCurrentOrNext()!.id).toBe('big')
+  })
+
+  test('a lower share wins even when its absolute usage is higher', () => {
+    const a = makeAccount({ id: 'a', usedCount: 500, limitCount: 1000 })
+    const b = makeAccount({ id: 'b', email: 'b@x.com', usedCount: 2000, limitCount: 10000 })
+    const mgr = new AccountManager([a, b], 'lowest-usage')
+    expect(mgr.getCurrentOrNext()!.id).toBe('b')
+  })
+
+  test('an account without a known limit ranks after one with a limit', () => {
+    const unknown = makeAccount({ id: 'unknown', usedCount: 0, limitCount: 0 })
+    const known = makeAccount({ id: 'known', email: 'k@x.com', usedCount: 900, limitCount: 1000 })
+    const mgr = new AccountManager([unknown, known], 'lowest-usage')
+    expect(mgr.getCurrentOrNext()!.id).toBe('known')
+  })
+})
+
 // ── billing-overage account is selected last ──────────────────────────────────
 
 describe('AccountManager: a billing overage account is selected last', () => {
@@ -403,6 +426,24 @@ describe('AccountManager: a billing overage account is selected last', () => {
     })
     const mgr = new AccountManager([free, paid], 'lowest-usage')
     expect(mgr.getCurrentOrNext()!.id).toBe('paid')
+  })
+
+  test('lowest-usage never picks a spent overage account while a free one can serve', () => {
+    const spentOverage = synced({
+      id: 'paid',
+      email: 'paid@x.com',
+      usedCount: 10,
+      limitCount: 10,
+      overageEnabled: true
+    })
+    const nearlyFull = synced({
+      id: 'free',
+      email: 'free@x.com',
+      usedCount: 99000,
+      limitCount: 100000
+    })
+    const mgr = new AccountManager([spentOverage, nearlyFull], 'lowest-usage')
+    expect(mgr.getCurrentOrNext()!.id).toBe('free')
   })
 
   test('a spent overage account is skipped while a free one can still serve', () => {
