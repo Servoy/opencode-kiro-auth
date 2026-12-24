@@ -20,6 +20,16 @@ export function configuredApiKey(config: { api_key?: string }): string | undefin
   return process.env.KIRO_API_KEY?.trim() || config.api_key?.trim() || undefined
 }
 
+/**
+ * Stable per-key identity stored in place of the key (`refreshToken`).
+ *
+ * @param key the API key
+ * @returns `apikey:` plus the first 16 hex chars of the key's SHA-256
+ */
+export function apiKeyFingerprint(key: string): string {
+  return `apikey:${createHash('sha256').update(key).digest('hex').slice(0, 16)}`
+}
+
 /** A masked hint for a prompt placeholder — never the whole key. */
 export function maskApiKey(key: string): string {
   return `ksk_…${key.length > 4 ? key.slice(-4) : ''}`
@@ -68,7 +78,7 @@ export class ApiKeyAuthMethod {
       region,
       profileArn,
       // Fingerprint, not the key: the stable per-key identity the dedup folds on.
-      refreshToken: `apikey:${createHash('sha256').update(key).digest('hex').slice(0, 16)}`,
+      refreshToken: apiKeyFingerprint(key),
       accessToken: key,
       expiresAt: 0,
       rateLimitResetTime: 0,

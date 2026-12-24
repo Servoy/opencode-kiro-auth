@@ -11,6 +11,7 @@ import { UsageTracker } from '../account/usage-tracker.js'
 import {
   API_KEY_PATTERN,
   ApiKeyAuthMethod,
+  apiKeyFingerprint,
   configuredApiKey,
   maskApiKey
 } from './api-key-method.js'
@@ -162,8 +163,15 @@ export class AuthHandler {
     if (!key) return
 
     try {
+      const fingerprint = apiKeyFingerprint(key)
       const accounts = await this.repository.findAll()
-      if (accounts.some((a: ManagedAccount) => a.authMethod === 'apikey')) return
+      if (
+        accounts.some(
+          (a: ManagedAccount) => a.authMethod === 'apikey' && a.refreshToken === fingerprint
+        )
+      ) {
+        return
+      }
     } catch {
       // A findAll hiccup is no reason to skip; let authorize decide.
     }

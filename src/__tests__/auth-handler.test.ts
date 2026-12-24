@@ -26,6 +26,7 @@ mock.module('../kiro/auth.js', () => ({
   accessTokenExpired: () => false
 }))
 
+import { apiKeyFingerprint } from '../core/auth/api-key-method.js'
 import { AuthHandler } from '../core/auth/auth-handler.js'
 import type { KiroAuthDetails, ManagedAccount } from '../plugin/types.js'
 
@@ -491,14 +492,39 @@ describe('AuthHandler.initialize auto-registers a configured API key', () => {
     expect(saved[0]!.accessToken).toBe(KEY)
   })
 
-  test('skips when an apikey account already exists — no second GetProfile', async () => {
+  test('registers a rotated key even though an apikey account for the old key exists', async () => {
+    process.env.KIRO_API_KEY = KEY
+    const stale: ManagedAccount = {
+      id: 'stale',
+      email: 'old@example.com',
+      authMethod: 'apikey',
+      region: 'eu-central-1',
+      refreshToken: apiKeyFingerprint('ksk_OLDKEY00000000000000000000000000'),
+      accessToken: 'ksk_OLDKEY00000000000000000000000000',
+      expiresAt: 0,
+      rateLimitResetTime: 0,
+      isHealthy: true,
+      failCount: 0
+    }
+    const { handler, saved } = setup([stale])
+    stubKiro()
+    try {
+      await handler.initialize()
+    } finally {
+      globalThis.fetch = original
+    }
+    expect(saved).toHaveLength(1)
+    expect(saved[0]!.accessToken).toBe(KEY)
+  })
+
+  test('skips when an apikey account for this key already exists — no second GetProfile', async () => {
     process.env.KIRO_API_KEY = KEY
     const existing: ManagedAccount = {
       id: 'existing',
       email: 'k@example.com',
       authMethod: 'apikey',
       region: 'eu-central-1',
-      refreshToken: 'apikey:ffff',
+      refreshToken: apiKeyFingerprint(KEY),
       accessToken: KEY,
       expiresAt: 0,
       rateLimitResetTime: 0,
