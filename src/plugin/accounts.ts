@@ -255,10 +255,13 @@ export class AccountManager {
     if (i === -1) this.accounts.push(a)
     else this.accounts[i] = a
   }
+  /**
+   * Takes an account out of the live pool and deletes its row from kiro.db.
+   *
+   * @param a the account to remove
+   */
   removeAccount(a: ManagedAccount): void {
-    const removedIndex = this.accounts.findIndex((x) => x.id === a.id)
-    if (removedIndex === -1) return
-    this.accounts = this.accounts.filter((x) => x.id !== a.id)
+    if (!this.detachAccount(a)) return
     kiroDb.deleteAccount(a.id).catch((e) =>
       logger.warn('DB write failed', {
         method: 'removeAccount',
@@ -266,9 +269,23 @@ export class AccountManager {
         error: e instanceof Error ? e.message : String(e)
       })
     )
+  }
+
+  /**
+   * Takes an account out of the live pool but leaves its row in kiro.db, so the
+   * next start (or a start where its credential is visible again) loads it back.
+   *
+   * @param a the account to park
+   * @returns whether the account was in the pool
+   */
+  detachAccount(a: ManagedAccount): boolean {
+    const removedIndex = this.accounts.findIndex((x) => x.id === a.id)
+    if (removedIndex === -1) return false
+    this.accounts = this.accounts.filter((x) => x.id !== a.id)
     if (this.accounts.length === 0) this.cursor = 0
     else if (this.cursor >= this.accounts.length) this.cursor = this.accounts.length - 1
     else if (removedIndex <= this.cursor && this.cursor > 0) this.cursor--
+    return true
   }
   async updateFromAuth(a: ManagedAccount, auth: KiroAuthDetails): Promise<void> {
     const acc = this.accounts.find((x) => x.id === a.id)

@@ -563,7 +563,7 @@ describe('AuthHandler.initialize auto-registers a configured API key', () => {
   })
 })
 
-describe('AuthHandler.initialize reconciles a withdrawn API key', () => {
+describe('AuthHandler.initialize parks the API key account while no key is visible', () => {
   const savedEnvKey = process.env.KIRO_API_KEY
   const savedHome = process.env.HOME
   const savedXdg = process.env.XDG_DATA_HOME
@@ -617,22 +617,25 @@ describe('AuthHandler.initialize reconciles a withdrawn API key', () => {
     return h
   }
 
-  test('deletes the stored apikey account when the host no longer holds a key', async () => {
+  test('takes the apikey account out of the pool but keeps its row when no key is visible', async () => {
     const { kiroDb } = await import('../plugin/storage/sqlite.js')
     await seedApiKeyAccount()
-    writeHostAuth(undefined) // OpenCode logout: no kiro entry
+    writeHostAuth(undefined) // no kiro entry and no KIRO_API_KEY
 
     const pool = [makeAccount({ id: 'withdrawn-key', authMethod: 'apikey' })]
-    const removed: string[] = []
+    const detached: string[] = []
     const am = {
       getAccounts: () => pool,
-      removeAccount: (a: ManagedAccount) => removed.push(a.id),
+      detachAccount: (a: ManagedAccount) => detached.push(a.id),
+      removeAccount: () => {
+        throw new Error('a missing key must never delete the account')
+      },
       toAuthDetails: () => makeAuth()
     }
     await handlerOver(am).initialize()
 
-    expect(kiroDb.getAccounts().some((r) => r.auth_method === 'apikey')).toBe(false)
-    expect(removed).toContain('withdrawn-key')
+    expect(detached).toContain('withdrawn-key')
+    expect(kiroDb.getAccounts().some((r) => r.auth_method === 'apikey')).toBe(true)
   })
 
   test('keeps the account when the host still holds the credential', async () => {

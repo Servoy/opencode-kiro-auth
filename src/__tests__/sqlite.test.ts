@@ -277,26 +277,6 @@ describe('KiroDatabase: accounts', () => {
   test('deleteAccount on non-existent id is a no-op', async () => {
     await expect(db.deleteAccount('does-not-exist')).resolves.toBeUndefined()
   })
-
-  test('deleteApiKeyAccounts removes only apikey rows and returns their ids', async () => {
-    await db.upsertAccount(makeAccount({ id: 'k1', email: 'k1@x', authMethod: 'apikey' }))
-    await db.upsertAccount(makeAccount({ id: 'k2', email: 'k2@x', authMethod: 'apikey' }))
-    await db.upsertAccount(makeAccount({ id: 'i1', email: 'i1@x', authMethod: 'idc' }))
-
-    const removed = await db.deleteApiKeyAccounts()
-
-    expect(removed.sort()).toEqual(['k1', 'k2'])
-    const left = db.getAccounts()
-    expect(left).toHaveLength(1)
-    expect(left[0].id).toBe('i1')
-  })
-
-  test('deleteApiKeyAccounts is a no-op when no apikey rows exist', async () => {
-    await db.upsertAccount(makeAccount({ id: 'i1', authMethod: 'idc' }))
-    const removed = await db.deleteApiKeyAccounts()
-    expect(removed).toEqual([])
-    expect(db.getAccounts()).toHaveLength(1)
-  })
 })
 
 // ── stale-account sweep ───────────────────────────────────────────────────────

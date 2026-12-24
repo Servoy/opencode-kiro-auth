@@ -190,40 +190,29 @@ export class AuthHandler {
   }
 
   /**
-   * Drop stored API-key accounts once the host no longer holds a key for us.
+   * Park stored API-key accounts while no key is visible to this process.
    *
    * The plugin keeps credentials in kiro.db, separate from OpenCode's auth
-   * store, so an OpenCode logout removed the auth.json entry but left the key
-   * live in kiro.db — the plugin kept spending a key the user had withdrawn and
-   * handed to a pipeline. This runs after autoRegister (which re-adds a key
-   * still configured in kiro.json/KIRO_API_KEY): only when the host has no
-   * credential AND none is configured is the key truly gone, so the stored
-   * apikey rows are deleted and pruned from the live pool. IDC/desktop logins
-   * are untouched — they are not stored in auth.json.
+   * store, so a withdrawn key must stop being spent. But "no key visible" is
+   * also what a GUI-launched IDE reports when the environment variable did not
+   * reach it, which is indistinguishable from a deliberate removal. So the
+   * accounts leave the live pool only: the rows stay in kiro.db and serve again
+   * on the first start where the key is configured or the host holds it.
+   * IDC/desktop logins are untouched — they are not stored in auth.json.
    */
   private async reconcileApiKeyWithHost(): Promise<void> {
     if (configuredApiKey(this.config)) return
     if (hostHasCredential(this.providerId)) return
 
-    let accounts: ManagedAccount[]
-    try {
-      accounts = await this.repository.findAll()
-    } catch {
-      return // A findAll hiccup must not delete accounts on a guess.
-    }
-    if (!accounts.some((a) => a.authMethod === 'apikey')) return
-
-    const { kiroDb } = await import('../../plugin/storage/sqlite.js')
-    const removed = await kiroDb.deleteApiKeyAccounts()
-    if (removed.length === 0) return
-    this.repository.invalidateCache()
-    const removedIds = new Set(removed)
-    for (const acc of this.accountManager?.getAccounts() ?? []) {
-      if (removedIds.has(acc.id)) this.accountManager?.removeAccount(acc)
-    }
-    logger.log('API key reconcile: host has no key, dropped stored apikey account(s)', {
-      count: removed.length
-    })
+    const parked = (this.accountManager?.getAccounts() ?? []).filter(
+      (a: ManagedAccount) => a.authMethod === 'apikey'
+    )
+    for (const acc of parked) this.accountManager?.detachAccount(acc)
+    if (parked.length === 0) return
+    logger.warn(
+      'API key not visible to this process (no KIRO_API_KEY, no api_key in kiro.json, no host credential): stored API-key account(s) parked, not deleted',
+      { count: parked.length }
+    )
   }
 
   /**

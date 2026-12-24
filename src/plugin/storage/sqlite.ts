@@ -173,27 +173,6 @@ export class KiroDatabase {
     return dropped
   }
 
-  /**
-   * Delete every API-key account, under the write lock, returning their ids.
-   *
-   * Used when the host no longer holds a Kiro API-key credential (an OpenCode
-   * logout) and no key is configured in kiro.json/KIRO_API_KEY to stand in for
-   * one: the key the plugin was serving has been withdrawn, so a token the user
-   * handed to a pipeline must stop being spent here. IDC/desktop logins are
-   * untouched — they do not live in auth.json.
-   */
-  async deleteApiKeyAccounts(): Promise<string[]> {
-    let dropped: string[] = []
-    await withDatabaseLock(this.path, async () => {
-      const rows = this.db
-        .prepare(`SELECT id FROM accounts WHERE auth_method = 'apikey'`)
-        .all() as Array<{ id: string }>
-      dropped = rows.map((r) => r.id)
-      this.db.prepare(`DELETE FROM accounts WHERE auth_method = 'apikey'`).run()
-    })
-    return dropped
-  }
-
   private upsertAccountInternal(acc: any) {
     this.db
       .prepare(
