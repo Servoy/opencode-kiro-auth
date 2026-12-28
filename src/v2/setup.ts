@@ -12,6 +12,7 @@ import { loadConfig } from '../plugin/config/index.js'
 import { getConfigDir } from '../plugin/config/paths.js'
 import { imageCache } from '../plugin/image-cache.js'
 import * as logger from '../plugin/logger.js'
+import { shouldHideUnserved } from '../plugin/model-registry.js'
 import { refreshModelCatalog, subscribeCatalogUpdated } from '../plugin/models.js'
 import { clearSdkClientCache } from '../plugin/sdk-client.js'
 import { kiroDb } from '../plugin/storage/sqlite.js'
@@ -114,10 +115,17 @@ export function createV2Setup(id: string) {
       ).catch(() => {})
     }
 
-    const quota = ''
-    const { info, models } = buildV2Provider(id, baseURL, quota)
+    // Re-read at every (re-)registration: the first one may run before any catalog is
+    // known and lists everything, the reload after the catalog arrives narrows it.
     registrations.push(
       await ctx.provider.transform((editor) => {
+        const { info, models } = buildV2Provider(
+          id,
+          baseURL,
+          '',
+          undefined,
+          shouldHideUnserved(config, accountManager)
+        )
         editor.add({ info, models })
       })
     )

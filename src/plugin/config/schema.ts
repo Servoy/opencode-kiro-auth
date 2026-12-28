@@ -144,7 +144,14 @@ export const KiroConfigSchema = z.object({
   trace: z.boolean().default(false),
 
   /** Append the account's quota percentage to each model name in the picker. */
-  show_usage_in_model_name: z.boolean().default(true)
+  show_usage_in_model_name: z.boolean().default(true),
+
+  /**
+   * Hide the models Kiro releases per account or region (Fable, Kimi K3, Sonnet 5.6, and on an
+   * EU profile Ergo, Grok 4.7 and GPT 6) while the account's catalog does not list them.
+   * Never applied before a catalog has been read, and never to models served to everyone.
+   */
+  hide_unavailable_models: z.boolean().default(true)
 })
 
 export type KiroConfig = z.infer<typeof KiroConfigSchema>
@@ -183,5 +190,6 @@ export const DEFAULT_CONFIG: KiroConfig = {
   image_carry_forward: true,
   max_payload_bytes: 5_000_000,
   trace: false,
-  show_usage_in_model_name: true
+  show_usage_in_model_name: true,
+  hide_unavailable_models: true
 }

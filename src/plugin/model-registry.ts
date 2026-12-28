@@ -1,7 +1,13 @@
 import type { Effort } from './config/schema.js'
 import { EFFORT_OFF } from './model-request-fields.js'
-import { getCatalogCapabilities, getCatalogContextLimit, resolveKiroModel } from './models.js'
+import {
+  getCatalogCapabilities,
+  getCatalogContextLimit,
+  primeCatalogForListing,
+  resolveKiroModel
+} from './models.js'
 import { RequestFieldsProfile } from './request-fields-profile.js'
+import type { KiroAuthDetails, ManagedAccount } from './types.js'
 
 type Modalities = {
   input: Array<'text' | 'image' | 'pdf'>
@@ -285,6 +291,55 @@ function modalitiesFor(kiroModel: string, fallback: Modalities): Modalities {
 }
 
 /**
+ * Models Kiro releases per account or region rather than to everyone: Enterprise
+ * and governance-gated, US-only, or opt-in on an EU profile. Only these may be
+ * hidden for being absent from an account's catalog. The rest stay listed
+ * whatever the catalog says — it differs per account, and DeepSeek and GLM are
+ * documented for everyone yet missing from some catalogs — so a catalog that is
+ * short or incomplete can never empty the picker.
+ */
+const GATED_MODELS: ReadonlySet<string> = new Set([
+  'claude-fable-5-1',
+  'claude-fable-5-2',
+  'claude-sonnet-5-6',
+  'amazon-ergo',
+  'grok-4.7',
+  'gpt-6-luna',
+  'gpt-6.2-astra',
+  'kimi-k3'
+])
+
+/** Whether a model may be hidden when the account's catalog does not serve it. */
+export const isGatedModel = (modelID: string): boolean => GATED_MODELS.has(modelID)
+
+/**
+ * Whether the picker may drop the gated models this account is not served.
+ *
+ * Fails open: false when the setting is off, when there are no accounts, when the
+ * accounts span more than one region or profile, and when no catalog for them is
+ * known yet (a stored one from another project counts, a stale one too). In every
+ * one of those cases the full list is shown, exactly as before this existed.
+ *
+ * @param config the loaded plugin config
+ * @param accounts the account manager, for the accounts' auth details
+ * @returns true only when one known catalog speaks for every account
+ */
+export function shouldHideUnserved(
+  config: { hide_unavailable_models?: boolean },
+  accounts: {
+    getAccounts(): ManagedAccount[]
+    toAuthDetails(a: ManagedAccount): KiroAuthDetails
+  }
+): boolean {
+  if (config.hide_unavailable_models === false) return false
+  try {
+    return primeCatalogForListing(accounts.getAccounts().map((a) => accounts.toAuthDetails(a)))
+  } catch {
+    return false
+  }
+}
+
+/**
  * Model registry advertised to OpenCode.
  *
  * One entry per model. How hard a model thinks is a variant on it, not a
@@ -298,7 +353,10 @@ function modalitiesFor(kiroModel: string, fallback: Modalities): Modalities {
  * delta this plugin emits (see streaming/openai-converter.ts). Without them
  * OpenCode silently drops every chunk and no thinking block is rendered.
  */
-export function buildModelRegistry(nameSuffix = ''): Record<string, unknown> {
+export function buildModelRegistry(
+  nameSuffix = '',
+  options: { hideUnserved?: boolean } = {}
+): Record<string, unknown> {
   const models: Record<string, unknown> = {}
   const suffix = nameSuffix ? ` ${nameSuffix}` : ''
 
@@ -306,6 +364,9 @@ export function buildModelRegistry(nameSuffix = ''): Record<string, unknown> {
     // Effort capability is keyed on the resolved Kiro model ID, not the
     // OpenCode-facing one (e.g. claude-opus-5 vs claude-opus-4-6).
     const kiroModel = resolveKiroModel(modelID)
+    if (options.hideUnserved && isGatedModel(modelID) && !getCatalogCapabilities(kiroModel)) {
+      continue
+    }
     const profile = RequestFieldsProfile.forModel(kiroModel)
 
     const base: Record<string, unknown> = {

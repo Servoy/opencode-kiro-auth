@@ -12,7 +12,7 @@ import { loadConfig } from './plugin/config/index.js'
 import { getConfigDir } from './plugin/config/paths.js'
 import { imageCache } from './plugin/image-cache.js'
 import * as logger from './plugin/logger.js'
-import { buildModelRegistry } from './plugin/model-registry.js'
+import { buildModelRegistry, shouldHideUnserved } from './plugin/model-registry.js'
 import { applyQuotaSuffix, usageSuffix } from './plugin/quota-suffix.js'
 import { clearSdkClientCache } from './plugin/sdk-client.js'
 import { kiroDb } from './plugin/storage/sqlite.js'
@@ -176,8 +176,11 @@ export const createKiroPlugin =
         }
         if (!input.provider[id].models) {
           const quota = config.show_usage_in_model_name === true ? usageSuffix(accountManager) : ''
-          logger.debug(`[MODELS] registry built, quota suffix=${quota || 'off'}`)
-          const models = buildModelRegistry(quota)
+          const hideUnserved = shouldHideUnserved(config, accountManager)
+          logger.debug(
+            `[MODELS] registry built, quota suffix=${quota || 'off'}, hide unserved=${hideUnserved}`
+          )
+          const models = buildModelRegistry(quota, { hideUnserved })
           input.provider[id].models = models
           if (config.show_usage_in_model_name === true) {
             installedModels = models

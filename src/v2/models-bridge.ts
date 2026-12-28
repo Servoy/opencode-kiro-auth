@@ -73,9 +73,10 @@ export function buildV2Provider(
   providerID: string,
   baseURL: string,
   quotaSuffix: string,
-  providerPackage: string = DEFAULT_PROVIDER_PACKAGE
+  providerPackage: string = DEFAULT_PROVIDER_PACKAGE,
+  hideUnserved = false
 ): V2ProviderResult {
-  const registry = buildModelRegistry(quotaSuffix)
+  const registry = buildModelRegistry(quotaSuffix, { hideUnserved })
 
   const models = Object.entries(registry).map(([modelID, model]) =>
     toV2Model(providerID, modelID, model as V1RegistryModel)

@@ -164,6 +164,28 @@ export function isCatalogLoaded(): boolean {
   return catalogByKiroModel !== null
 }
 
+/**
+ * Whether the model picker may be narrowed to what the account is served, and
+ * make the answer as good as it can be without the network.
+ *
+ * Narrowing is only sound when one catalog speaks for every account: accounts in
+ * different regions or profiles are served different models, so with a mix the
+ * plugin cannot tell which list applies. When no catalog is in memory yet, the
+ * one stored in the shared kiro.db is adopted, even a stale one, because what an
+ * account is served changes over days while a request-time refresh still runs
+ * for the limits. That is one local read, not a request, so many projects
+ * starting together cost the control plane nothing extra.
+ *
+ * @param auths the auth details of every known account
+ * @returns true only when a catalog for exactly this account set is in memory
+ */
+export function primeCatalogForListing(auths: readonly KiroAuthDetails[]): boolean {
+  if (auths.length === 0 || new Set(auths.map(accountKey)).size !== 1) return false
+  const key = accountKey(auths[0]!)
+  if (!catalogByKiroModel) readStoredCatalog(key, true)
+  return catalogByKiroModel !== null && catalogKey === key
+}
+
 function capabilitiesFor(model: string): ModelCapabilities | undefined {
   if (!catalogByKiroModel) return undefined
   const alias = model.endsWith('-thinking') ? model.slice(0, -'-thinking'.length) : model
@@ -362,16 +384,22 @@ export async function refreshModelCatalog(
 /**
  * Adopt a catalog another project already fetched, when it is still fresh.
  *
+ * With `allowStale` a lapsed catalog is adopted too. It is already past its TTL,
+ * so the next refresh still goes to the service; it only answers the questions
+ * that change slowly, and announces nothing to the listeners.
+ *
  * Returns true when the caller can skip the network entirely.
  */
-function readStoredCatalog(key: string): boolean {
+function readStoredCatalog(key: string, allowStale = false): boolean {
   let row
   try {
     row = kiroDb.getModelCatalog(key)
   } catch {
     return false
   }
-  if (!row || Date.now() - row.attemptedAt >= row.ttlMs) return false
+  if (!row) return false
+  const fresh = Date.now() - row.attemptedAt < row.ttlMs
+  if (!fresh && !allowStale) return false
 
   // Rows written before the catalog held more than a context window stored a
   // bare number; read them as the one field they carried.
@@ -389,6 +417,7 @@ function readStoredCatalog(key: string): boolean {
   catalogAttemptedAt = row.attemptedAt
   catalogTtl = row.ttlMs
   catalogKey = key
+  if (!fresh) return false
   notifyCatalogUpdated(catalogByKiroModel)
   return true
 }
