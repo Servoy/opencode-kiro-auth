@@ -102,6 +102,16 @@ export const MODEL_SPECS: Record<string, ModelSpec> = {
     limit: CONTEXT_1M_128K_OUT,
     modalities: MULTIMODAL
   },
+  // Experimental, US profiles only, and a Kiro Excluded Model. kiro.dev documents the id,
+  // the 1M window and the 1.3x rate; it does not state the output ceiling, the input types
+  // or an effort schema, so those are the plugin's defaults until the account catalog
+  // corrects them.
+  'claude-sonnet-5-6': {
+    name: 'Claude Sonnet 5.6',
+    rate: '1.3x',
+    limit: CONTEXT_1M,
+    modalities: TEXT_ONLY
+  },
 
   // Claude Haiku
   'claude-haiku-4-5': {
@@ -208,6 +218,15 @@ export const MODEL_SPECS: Record<string, ModelSpec> = {
     rate: '1.2x',
     limit: CONTEXT_1M,
     modalities: TEXT_ONLY
+  },
+  // 2.7x is the rate up to 200K tokens; requests over 200K bill at 5.4x, a Kiro-side split
+  // this plugin does not model. 500K window per kiro.dev; the output ceiling is the plugin's
+  // default and the effort dial comes from the account catalog once it is read.
+  'grok-4.7': {
+    name: 'Grok 4.7',
+    rate: '2.7x',
+    limit: { context: 500000, output: 64000 },
+    modalities: TEXT_IMAGE
   },
   // Experimental, US geography only, and a Kiro Excluded Model (no AWS output indemnity).
   'kimi-k3': {

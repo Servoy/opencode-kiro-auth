@@ -102,6 +102,7 @@ export const MODEL_MAPPING: Record<string, string> = {
   'claude-sonnet-5-thinking': 'claude-sonnet-5',
   'claude-sonnet-5-5': 'claude-sonnet-5.5',
   'claude-sonnet-5-5-thinking': 'claude-sonnet-5.5',
+  'claude-sonnet-5-6': 'claude-sonnet-5.6',
   // Claude Opus
   'claude-opus-4-5': 'claude-opus-4.5',
   'claude-opus-4-5-thinking': 'claude-opus-4.5',
@@ -147,6 +148,7 @@ export const MODEL_MAPPING: Record<string, string> = {
   'qwen3-coder-next': 'qwen3-coder-next',
   'kimi-k3': 'kimi-k3',
   'amazon-ergo': 'amazon-ergo',
+  'grok-4.7': 'grok-4.7',
   // Ids Kiro has since renamed away. Kept resolvable so an old saved config
   // fails with a clear reason rather than "Unsupported model"; never advertised,
   // because the inference endpoint answers every one of them with "Invalid model

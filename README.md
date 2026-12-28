@@ -132,12 +132,14 @@ Some models are not served to every account:
   Fable 5.2, GPT 6 Luna and GPT 6.2 Astra are in Preview.
 - Amazon Ergo is in Preview. On a US profile it is open to the paid tiers; on an EU profile it
   is opt-in through model governance and runs on Global cross-region inference.
+- Claude Sonnet 5.6 is Experimental and runs only on a US profile (US East). It is not available
+  on EU profiles.
 - Kimi K3 is available only in Kiro's US geography.
 
 Preview and experimental models, and Kimi K3, are
 [Kiro Excluded Models](https://kiro.dev/docs/models/available-models/#kiro-excluded-models).
 An account that is not served a model gets Kiro's `Invalid model ID` answer for it.
-For Fable 5.1 and Amazon Ergo the plugin only knows what kiro.dev documents (id, 1M window,
+For Fable 5.1, Sonnet 5.6 and Amazon Ergo the plugin only knows what kiro.dev documents (id, 1M window,
 rate); the output limit and input types come from the account catalog once it is read.
 
 Temperature and top_p do nothing: CodeWhisperer has no such fields, and the
@@ -343,6 +345,7 @@ so it always lists what the plugin actually does.
     "claude-opus-5-5": ["claude-opus-5"],
     "claude-opus-5": ["claude-opus-4-8"],
     "claude-opus-4-8": ["claude-opus-4-7"],
+    "claude-sonnet-5-6": ["claude-sonnet-5-5"],
     "claude-sonnet-5-5": ["claude-sonnet-5"],
     "claude-sonnet-5": ["claude-sonnet-4-6"],
     "claude-haiku-5-5": ["claude-haiku-4-5"]

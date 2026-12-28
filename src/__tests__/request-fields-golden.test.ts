@@ -68,6 +68,7 @@ const EXPECTED_VARIANTS_NOCATALOG: Record<string, string[]> = {
   'claude-sonnet-5': ['low', 'medium', 'high', 'xhigh', 'max'],
   'claude-sonnet-5-5': ['low', 'medium', 'high', 'xhigh', 'max'],
   'claude-haiku-4-5': [],
+  'claude-sonnet-5-6': [],
   'claude-haiku-5-5': [],
   'claude-fable-5-1': [],
   'amazon-ergo': [],
@@ -83,6 +84,7 @@ const EXPECTED_VARIANTS_NOCATALOG: Record<string, string[]> = {
   'minimax-m2.5': [],
   'minimax-m2.1': [],
   'qwen3-coder-next': [],
+  'grok-4.7': [],
   'kimi-k3': []
 }
 
@@ -232,6 +234,7 @@ const EXPECTED_VARIANTS_WITHCATALOG: Record<string, string[]> = {
   'claude-sonnet-5': ['off', 'low', 'medium', 'high', 'xhigh', 'max'],
   'claude-sonnet-5-5': ['low', 'medium', 'high', 'xhigh', 'max'],
   'claude-haiku-4-5': [],
+  'claude-sonnet-5-6': [],
   'claude-haiku-5-5': [],
   'claude-fable-5-1': [],
   'amazon-ergo': [],
@@ -247,6 +250,8 @@ const EXPECTED_VARIANTS_WITHCATALOG: Record<string, string[]> = {
   'minimax-m2.5': [],
   'minimax-m2.1': [],
   'qwen3-coder-next': [],
+  // Not in the recorded catalog fixture, so no dial until a catalog reports one.
+  'grok-4.7': [],
   'kimi-k3': ['low', 'high', 'max']
 }
 

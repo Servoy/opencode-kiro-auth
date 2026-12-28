@@ -34,6 +34,8 @@ const SERVED_BY_KIRO: Record<string, { context: number; output: number; rate: nu
   'claude-sonnet-4.6': { context: 1000000, output: 64000, rate: 1.3 },
   'claude-sonnet-5': { context: 1000000, output: 64000, rate: 1.3 },
   'claude-sonnet-5.5': { context: 1000000, output: 128000, rate: 1.3 },
+  // Experimental; output is not documented, 64000 is the plugin's default.
+  'claude-sonnet-5.6': { context: 1000000, output: 64000, rate: 1.3 },
   'gpt-5.6-luna': { context: 1000000, output: 128000, rate: 0.6 },
   'gpt-5.6-sol': { context: 1000000, output: 128000, rate: 4.4 },
   'gpt-5.6-terra': { context: 1000000, output: 128000, rate: 2.2 },
@@ -43,6 +45,8 @@ const SERVED_BY_KIRO: Record<string, { context: number; output: number; rate: nu
   // on kiro.dev, which is the bar for this list (whether a given account can
   // reach it is the service's call, answered with "Invalid model ID").
   'amazon-ergo': { context: 1000000, output: 64000, rate: 1.2 },
+  // 2.7x up to 200K tokens, 5.4x above; output is not documented, 64000 is the plugin's default.
+  'grok-4.7': { context: 500000, output: 64000, rate: 2.7 },
   'kimi-k3': { context: 1000000, output: 131072, rate: 2.4 },
   'minimax-m2.1': { context: 196000, output: 64000, rate: 0.15 },
   'minimax-m2.5': { context: 196000, output: 64000, rate: 0.25 },
