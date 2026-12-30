@@ -116,7 +116,9 @@ export class AccountSelector {
     this.repository.invalidateCache()
     const accounts = await this.repository.findAll()
     for (const a of accounts) {
-      await this.accountManager.addAccount(a)
+      // CLI sync can only authorize IDC/desktop accounts. Do not resurrect
+      // an API key deliberately parked during host credential reconciliation.
+      if (a.authMethod !== 'apikey') await this.accountManager.addAccount(a)
     }
   }
 

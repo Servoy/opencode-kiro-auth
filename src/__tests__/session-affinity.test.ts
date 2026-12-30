@@ -88,3 +88,18 @@ describe('a session stays on the account that served it', () => {
     expect((await selector.selectHealthyAccount(quiet))!.id).toBe('acc-a')
   })
 })
+
+describe('CLI recovery does not resurrect parked API keys', () => {
+  test('an empty live pool remains empty if CLI sync only finds a stored API key', async () => {
+    const parked = { ...account('parked-key'), authMethod: 'apikey' as const }
+    const manager = new AccountManager([])
+    const selector = new AccountSelector(
+      manager,
+      { auto_sync_kiro_cli: true, account_selection_strategy: 'round-robin' },
+      async () => {},
+      { findAll: async () => [parked], invalidateCache: () => {} } as any
+    )
+    await expect(selector.selectHealthyAccount(quiet)).rejects.toThrow('No accounts')
+    expect(manager.getAccounts()).toEqual([])
+  })
+})

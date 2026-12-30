@@ -1066,8 +1066,10 @@ export class RequestHandler {
         if (kiroDb.isReauthLockHeld()) continue
         this.repository.invalidateCache()
         const accounts = await this.repository.findAll()
-        for (const acc of accounts) await this.accountManager.addAccount(acc)
-        if (this.hasUsableAccount(accounts)) {
+        for (const acc of accounts) {
+          if (acc.authMethod !== 'apikey') await this.accountManager.addAccount(acc)
+        }
+        if (this.hasUsableAccount(this.accountManager.getAccounts())) {
           this.reauthFailureStreak = 0
           return true
         }
@@ -1145,10 +1147,11 @@ export class RequestHandler {
       this.repository.invalidateCache()
       const freshAccounts = await this.repository.findAll()
       for (const acc of freshAccounts) {
-        await this.accountManager.addAccount(acc)
+        // Browser reauth is IDC, not permission to restore a parked API key.
+        if (acc.authMethod !== 'apikey') await this.accountManager.addAccount(acc)
       }
 
-      if (!this.hasUsableAccount(freshAccounts)) {
+      if (!this.hasUsableAccount(this.accountManager.getAccounts())) {
         logger.warn('Re-auth completed but no usable Kiro account was found')
         showToast('Re-authentication completed but no usable Kiro account was found.', 'error')
         return false
