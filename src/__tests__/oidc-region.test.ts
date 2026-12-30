@@ -17,6 +17,7 @@ mock.module('../plugin/logger.js', () => ({
 }))
 
 const US_PROFILE = 'arn:aws:codewhisperer:us-east-1:123456789012:profile/ABC'
+let fixtureExpiry = Date.now() + 3_600_000
 
 function cliDatabase(
   registrationRegion: string | undefined,
@@ -42,7 +43,7 @@ function cliDatabase(
     JSON.stringify({
       accessToken: 'a',
       refreshToken: 'r',
-      expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+      expiresAt: new Date((fixtureExpiry += 1_000)).toISOString(),
       profile_arn: US_PROFILE,
       ...(sessionRegion ? { region: sessionRegion } : {})
     })
@@ -55,8 +56,17 @@ async function syncedAccount(registrationRegion?: string, sessionRegion?: string
   const cliPath = cliDatabase(registrationRegion, sessionRegion)
   const configDir = mkdtempSync(join(tmpdir(), 'kiro-region-cfg-'))
 
+  const previousCliPath = process.env.KIROCLI_DB_PATH
+  const previousConfigDir = process.env.KIRO_CONFIG_DIR
+  const originalFetch = globalThis.fetch
   process.env.KIROCLI_DB_PATH = cliPath
   process.env.KIRO_CONFIG_DIR = configDir
+  // The fixture only tests the two region fields. The CLI sync also fetches
+  // usage/email; do not send synthetic credentials to a real endpoint.
+  globalThis.fetch = (async () =>
+    new Response(JSON.stringify({ userInfo: { email: 'oidc-region@fixture.invalid' } }), {
+      status: 200
+    })) as unknown as typeof fetch
   try {
     const { syncFromKiroCli } = await import('../plugin/sync/kiro-cli.js')
     const { kiroDb } = await import('../plugin/storage/sqlite.js')
@@ -64,8 +74,11 @@ async function syncedAccount(registrationRegion?: string, sessionRegion?: string
     // kiroDb is shared across the suite, so match our row by ARN, not by index.
     return kiroDb.getAccounts().find((a) => a.profile_arn === US_PROFILE)
   } finally {
-    delete process.env.KIROCLI_DB_PATH
-    delete process.env.KIRO_CONFIG_DIR
+    globalThis.fetch = originalFetch
+    if (previousCliPath === undefined) delete process.env.KIROCLI_DB_PATH
+    else process.env.KIROCLI_DB_PATH = previousCliPath
+    if (previousConfigDir === undefined) delete process.env.KIRO_CONFIG_DIR
+    else process.env.KIRO_CONFIG_DIR = previousConfigDir
     rmSync(configDir, { recursive: true, force: true })
   }
 }
