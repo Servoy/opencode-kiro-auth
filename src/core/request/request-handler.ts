@@ -22,6 +22,7 @@ import { IdcAuthMethod } from '../auth/idc-auth-method.js'
 import { TokenRefresher } from '../auth/token-refresher'
 import { ErrorHandler } from './error-handler'
 import { resolveKiroUrl } from './kiro-url'
+import { RateLimitWaitBudget, RateLimitWaitError } from './rate-limit-wait.js'
 import { ResponseHandler, TransientStreamError } from './response-handler'
 import { RetryStrategy } from './retry-strategy'
 
@@ -438,6 +439,7 @@ export class RequestHandler {
     // offers one back and a loop in a configured chain cannot run forever.
     const triedModels = new Set<string>([model])
     const retryContext = this.retryStrategy.createContext()
+    const rateLimitBudget = new RateLimitWaitBudget(this.config.rate_limit_max_wait_ms)
 
     while (true) {
       const check = this.retryStrategy.shouldContinue(retryContext)
@@ -453,20 +455,29 @@ export class RequestHandler {
         continue
       }
 
-      let acc: ManagedAccount | null | typeof REAUTH_REQUIRED = await this.accountSelector
-        .selectHealthyAccount(showToast, sessionId)
-        .catch(async (e) => {
-          if (e instanceof Error && e.message.includes('reauth required')) {
-            const reauthed = await this.triggerReauth(showToast)
-            if (!reauthed) return REAUTH_REQUIRED
-            return null
-          }
-          throw e
-        })
+      const waitedBefore = rateLimitBudget.waitedMs
+      let acc: ManagedAccount | null | typeof REAUTH_REQUIRED | Response =
+        await this.accountSelector
+          .selectHealthyAccount(showToast, sessionId, rateLimitBudget)
+          .catch(async (e) => {
+            if (e instanceof RateLimitWaitError) return errorResponse(429, e.message)
+            if (e instanceof Error && e.message.includes('reauth required')) {
+              const reauthed = await this.triggerReauth(showToast)
+              if (!reauthed) return REAUTH_REQUIRED
+              return null
+            }
+            throw e
+          })
+      if (acc instanceof Response) return acc
       if (acc === REAUTH_REQUIRED) {
         return reauthRequiredResponse()
       }
       if (!acc) {
+        const waited = rateLimitBudget.waitedMs - waitedBefore
+        if (waited > 0) {
+          this.retryStrategy.markSleep(retryContext, waited)
+          continue
+        }
         consecutiveNullAccounts++
         const backoffDelay = Math.min(1000 * Math.pow(2, consecutiveNullAccounts - 1), 10000)
         await this.sleep(backoffDelay)
@@ -695,7 +706,12 @@ export class RequestHandler {
             {
               status: httpStatus,
               statusText: e.name || 'Error',
-              headers: { 'Content-Type': 'application/json' }
+              headers: {
+                'Content-Type': 'application/json',
+                ...(typeof e?.$response?.headers?.['retry-after'] === 'string'
+                  ? { 'retry-after': e.$response.headers['retry-after'] }
+                  : {})
+              }
             }
           )
 
@@ -703,7 +719,7 @@ export class RequestHandler {
             e,
             mockResponse,
             acc,
-            { retry, bearerRetried, excludedMs: retryContext.excludedMs },
+            { retry, bearerRetried, excludedMs: retryContext.excludedMs, rateLimitBudget },
             showToast,
             model
           )

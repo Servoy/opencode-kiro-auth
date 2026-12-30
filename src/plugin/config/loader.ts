@@ -301,6 +301,10 @@ function applyEnvOverrides(config: KiroConfig): KiroConfig {
       config.rate_limit_retry_delay_ms
     ),
 
+    rate_limit_max_wait_ms: KiroConfigSchema.shape.rate_limit_max_wait_ms
+      .catch(config.rate_limit_max_wait_ms)
+      .parse(parseNumberEnv(env.KIRO_RATE_LIMIT_MAX_WAIT_MS, config.rate_limit_max_wait_ms)),
+
     rate_limit_max_retries: parseNumberEnv(
       env.KIRO_RATE_LIMIT_MAX_RETRIES,
       config.rate_limit_max_retries

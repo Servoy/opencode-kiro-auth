@@ -85,6 +85,8 @@ export const KiroConfigSchema = z.object({
 
   rate_limit_retry_delay_ms: z.number().min(1000).max(60000).default(5000),
 
+  rate_limit_max_wait_ms: z.number().int().min(0).max(600000).default(60000),
+
   rate_limit_max_retries: z.number().min(0).max(10).default(3),
 
   max_request_iterations: z.number().min(5).max(1000).default(20),
@@ -177,6 +179,7 @@ export const DEFAULT_CONFIG: KiroConfig = {
   default_region: 'us-east-1',
   rate_limit_retry_delay_ms: 5000,
   rate_limit_max_retries: 3,
+  rate_limit_max_wait_ms: 60000,
   max_request_iterations: 20,
   request_timeout_ms: 300000,
   stream_idle_timeout_ms: 120000,

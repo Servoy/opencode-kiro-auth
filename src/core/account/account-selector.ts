@@ -4,11 +4,13 @@ import * as logger from '../../plugin/logger'
 import { kiroDb } from '../../plugin/storage/sqlite'
 import type { ManagedAccount } from '../../plugin/types'
 import { summarizeUsage } from '../../plugin/usage'
+import { RateLimitWaitBudget, RateLimitWaitError } from '../request/rate-limit-wait.js'
 
 type ToastFunction = (message: string, variant: 'info' | 'warning' | 'success' | 'error') => void
 
 interface AccountSelectorConfig {
   auto_sync_kiro_cli: boolean
+  rate_limit_max_wait_ms?: number
   account_selection_strategy: 'sticky' | 'round-robin' | 'lowest-usage'
 }
 
@@ -36,7 +38,8 @@ export class AccountSelector {
    */
   async selectHealthyAccount(
     showToast: ToastFunction,
-    sessionId?: string
+    sessionId?: string,
+    rateLimitBudget = new RateLimitWaitBudget(this.config.rate_limit_max_wait_ms)
   ): Promise<ManagedAccount | null> {
     this.checkCircuitBreaker()
 
@@ -63,7 +66,9 @@ export class AccountSelector {
     if (!acc) {
       this.circuitBreakerTrips++
       const wait = this.accountManager.getMinWaitTime()
-      if (wait > 0 && wait < 30000) {
+      if (wait > 0) {
+        if (!rateLimitBudget.reserve(wait))
+          throw new RateLimitWaitError(rateLimitBudget.error(wait))
         if (this.accountManager.shouldShowToast()) {
           showToast(`All accounts rate-limited. Waiting ${Math.ceil(wait / 1000)}s...`, 'warning')
         }

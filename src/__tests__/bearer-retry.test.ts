@@ -8,6 +8,7 @@ let sdkErrorMessage = 'The bearer token included in the request is invalid'
 let sdkErrorName = 'ForbiddenException'
 let sdkHttpStatus = 403
 let sdkErrorReason: string | undefined
+let sdkRetryAfter: string | undefined
 
 mock.module('../plugin/logger.js', () => ({
   debug: () => {},
@@ -41,6 +42,7 @@ const sendSpy = spyOn(CodeWhispererStreamingClient.prototype, 'send').mockImplem
     error.name = sdkErrorName
     error.$metadata = { httpStatusCode: sdkHttpStatus }
     if (sdkErrorReason) error.reason = sdkErrorReason
+    if (sdkRetryAfter) error.$response = { headers: { 'retry-after': sdkRetryAfter } }
     throw error
   }
 )
@@ -365,4 +367,23 @@ describe('RequestHandler catalog recovery wiring', () => {
     expect(typeof catalogRecover).toBe('function')
     expect(await catalogRecover!()).toBeUndefined()
   })
+})
+
+test('429 SDK header survives the bridge and the plugin waits at most once per request', async () => {
+  sdkErrorMessage = 'Too many requests'
+  sdkErrorName = 'ThrottlingException'
+  sdkHttpStatus = 429
+  sdkRetryAfter = '7'
+  const { handler } = createHarness()
+  const sleep = mock(async (_ms: number) => {})
+  handler.errorHandler.sleepFn = sleep
+  try {
+    const response = await request(handler)
+    expect(response.status).toBe(429)
+    expect((await response.json()).error.message).toContain('7s')
+    expect(sleep.mock.calls).toEqual([[7000]])
+    expect(sendCalls).toBe(2)
+  } finally {
+    sdkRetryAfter = undefined
+  }
 })

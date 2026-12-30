@@ -338,6 +338,7 @@ so it always lists what the plugin actually does.
   "default_region": "us-east-1",
   "rate_limit_retry_delay_ms": 5000,
   "rate_limit_max_retries": 3,
+  "rate_limit_max_wait_ms": 60000,
   "max_request_iterations": 20,
   "request_timeout_ms": 300000,
   "stream_idle_timeout_ms": 120000,
@@ -370,6 +371,7 @@ so it always lists what the plugin actually does.
 - `default_region`: Region used when an account does not name one. Only `"us-east-1"` and `"eu-central-1"` host Kiro — the `management`, `runtime` and `q` endpoints have no DNS record anywhere else in the commercial partition — so anything else is replaced by `"us-east-1"` and the substitution is logged. This is not `idc_region`: Identity Center is a different service and runs wherever your organisation put it, so that setting still takes any AWS region. Default: `"us-east-1"`.
 - `rate_limit_retry_delay_ms`: How long to wait after a 429 before trying again. Default: `5000`.
 - `rate_limit_max_retries`: How many times, before the error is shown instead. Default: `3`.
+- `rate_limit_max_wait_ms` (or `KIRO_RATE_LIMIT_MAX_WAIT_MS`): Maximum plugin-level 429 wait per request, shared across attempts and accounts (at most one wait). Default: `60000`; `0` disables waiting. If the server asks for longer or the wait is already spent, return a clear 429. The AWS SDK has its own internal retry behavior.
 - `max_request_iterations`: Attempts within one request — account switches, token refreshes, retries. Not agent steps: the guard against a request that never settles. Default: `20`.
 - `request_timeout_ms`: How long Kiro may take to _start_ answering, and how long we keep retrying one request. Not a limit on the answer: once it starts streaming it runs to the end. The wait grows with the conversation — a 300k-token history has been measured at 77 seconds. Default: `300000`.
 - `stream_idle_timeout_ms`: How long Kiro may stay silent between two events of an answer that is already streaming. `request_timeout_ms` stops counting once the response headers arrive, so without this a stream that stops mid-answer waits forever. A stall before any output is retried like a 503; after that the answer ends with an error instead of hanging. `0` turns the watchdog off. Default: `120000`.
