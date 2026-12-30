@@ -14,6 +14,7 @@ import { imageCache } from '../plugin/image-cache.js'
 import * as logger from '../plugin/logger.js'
 import { shouldHideUnserved } from '../plugin/model-registry.js'
 import { refreshModelCatalog, subscribeCatalogUpdated } from '../plugin/models.js'
+import { usageSuffix } from '../plugin/quota-suffix.js'
 import { clearSdkClientCache } from '../plugin/sdk-client.js'
 import { kiroDb } from '../plugin/storage/sqlite.js'
 import { noopToast, type ToastFn } from '../plugin/toast.js'
@@ -128,6 +129,12 @@ export function createV2Setup(id: string) {
       ).catch(() => {})
     }
 
+    const currentQuota = () =>
+      config.show_usage_in_model_name
+        ? usageSuffix(accountManager, config.show_overage_estimate_in_model_name)
+        : ''
+    let lastQuota = currentQuota()
+
     // Re-read at every (re-)registration: the first one may run before any catalog is
     // known and lists everything, the reload after the catalog arrives narrows it.
     registrations.push(
@@ -135,7 +142,7 @@ export function createV2Setup(id: string) {
         const { info, models } = buildV2Provider(
           id,
           baseURL,
-          '',
+          currentQuota(),
           undefined,
           shouldHideUnserved(config, accountManager)
         )
@@ -176,25 +183,16 @@ export function createV2Setup(id: string) {
             headers[key] = value
           })
           event.response = await bridge.handleRequest(url, { body, headers })
+          const quota = currentQuota()
+          if (quota !== lastQuota) {
+            lastQuota = quota
+            ctx.provider.reload().catch(() => logger.debug('[V2] provider quota reload failed'))
+            ctx.model.reload().catch(() => logger.debug('[V2] model quota reload failed'))
+          }
         },
         onlyKiro
       )
     )
-
-    // Live quota-in-model-name (v1 parity) is a follow-up: on v2 it must go
-    // through ctx.model.transform, which the host replays on reload, not by
-    // mutating registered objects in place. The subscription is held so cleanup
-    // can abort it once that path lands.
-    const controller = new AbortController()
-    void (async () => {
-      try {
-        for await (const _event of ctx.event.subscribe({ signal: controller.signal })) {
-          // Intentionally idle until the model.transform-based suffix lands.
-        }
-      } catch {
-        // Subscription aborts on cleanup; nothing to recover.
-      }
-    })()
 
     // When the catalog populates (live fetch on the first request, or stored
     // restore in a second project), re-register the provider with the now
@@ -214,7 +212,6 @@ export function createV2Setup(id: string) {
     })
 
     return async () => {
-      controller.abort()
       unsubscribeCatalog()
       for (const registration of registrations) {
         await registration.dispose().catch(() => {})

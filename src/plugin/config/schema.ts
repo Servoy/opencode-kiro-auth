@@ -148,6 +148,9 @@ export const KiroConfigSchema = z.object({
   /** Append the account's quota percentage to each model name in the picker. */
   show_usage_in_model_name: z.boolean().default(true),
 
+  /** Opt in to the spent-credit overage price estimate (not the actual bill). */
+  show_overage_estimate_in_model_name: z.boolean().default(false),
+
   /**
    * Hide the models Kiro releases per account or region (Fable, Kimi K3, Sonnet 5.6, and on an
    * EU profile Ergo, Grok 4.7 and GPT 6) while the account's catalog does not list them.
@@ -194,5 +197,6 @@ export const DEFAULT_CONFIG: KiroConfig = {
   max_payload_bytes: 5_000_000,
   trace: false,
   show_usage_in_model_name: true,
+  show_overage_estimate_in_model_name: false,
   hide_unavailable_models: true
 }

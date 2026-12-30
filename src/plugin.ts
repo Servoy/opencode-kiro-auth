@@ -40,8 +40,16 @@ const KIRO_PROVIDER_ID = 'kiro'
 let installedModels: Record<string, unknown> | null = null
 let installedSuffix = ''
 
-function refreshQuotaInModelNames(accountManager: AccountManager): void {
-  const { changed, suffix } = applyQuotaSuffix(installedModels, accountManager, installedSuffix)
+function refreshQuotaInModelNames(
+  accountManager: AccountManager,
+  showOverageEstimate: boolean
+): void {
+  const { changed, suffix } = applyQuotaSuffix(
+    installedModels,
+    accountManager,
+    installedSuffix,
+    showOverageEstimate
+  )
   if (!changed) return
   logger.debug(`[MODELS] quota suffix updated ${installedSuffix || '(none)'} -> ${suffix}`)
   installedSuffix = suffix
@@ -175,7 +183,10 @@ export const createKiroPlugin =
           input.provider[id].api = baseURL
         }
         if (!input.provider[id].models) {
-          const quota = config.show_usage_in_model_name === true ? usageSuffix(accountManager) : ''
+          const quota =
+            config.show_usage_in_model_name === true
+              ? usageSuffix(accountManager, config.show_overage_estimate_in_model_name)
+              : ''
           const hideUnserved = shouldHideUnserved(config, accountManager)
           logger.debug(
             `[MODELS] registry built, quota suffix=${quota || 'off'}, hide unserved=${hideUnserved}`
@@ -214,7 +225,9 @@ export const createKiroPlugin =
               const response = await requestHandler.handle(input, init, showToast)
               // The usage tracker refreshes on its own cooldown; this is simply
               // the next moment we are running after it may have done so.
-              refreshQuotaInModelNames(accountManager)
+              if (config.show_usage_in_model_name) {
+                refreshQuotaInModelNames(accountManager, config.show_overage_estimate_in_model_name)
+              }
               return response
             }
           }

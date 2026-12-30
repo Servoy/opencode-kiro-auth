@@ -2,15 +2,41 @@ import type { AccountManager } from './accounts.js'
 import { summarizeUsage } from './usage.js'
 
 /**
- * The `· NN%` usage suffix appended to model names, or '' when no account has a
- * known limit yet. Kept here (not inline in the v1 hook) so the v2 event loop
- * can reuse the exact same derivation instead of a divergent copy.
+ * The `· NN%` usage suffix appended to model names, or '' when no account has
+ * a known limit yet. When explicitly enabled and the overage rate is known,
+ * price the spent credits at the disclosed overage rate (an estimate, not a bill). Kept here (not inline in the v1 hook) so the v2
+ * provider transform can reuse the exact same derivation instead of a
+ * divergent copy.
  */
-export function usageSuffix(accountManager: AccountManager): string {
+export function usageSuffix(accountManager: AccountManager, showOverageEstimate = false): string {
   const account = accountManager.getAccounts().find((a) => (a.limitCount ?? 0) > 0)
   if (!account) return ''
   const { pct } = summarizeUsage(account.usedCount ?? 0, account.limitCount ?? 0)
-  return `· ${pct}%`
+  const usd = showOverageEstimate ? usedUsd(account) : ''
+  return usd === '' ? `· ${pct}%` : `· ${pct}% · overage est. ${usd}`
+}
+
+/**
+ * Dollar value of the credits spent, at the account's overage rate (what the
+ * same credits would cost bought as overage/add-on credits). '' when no rate
+ * has been read or it cannot price anything.
+ */
+function usedUsd(account: {
+  usedCount?: number
+  overageRate?: number
+  overageEstimateCredits?: number
+}): string {
+  const rate = account.overageRate
+  const used = account.overageEstimateCredits ?? account.usedCount ?? 0
+  if (
+    typeof rate !== 'number' ||
+    !Number.isFinite(rate) ||
+    rate <= 0 ||
+    !Number.isFinite(used) ||
+    used < 0
+  )
+    return ''
+  return `$${(used * rate).toFixed(2)}`
 }
 
 /**
@@ -25,18 +51,19 @@ export function usageSuffix(accountManager: AccountManager): string {
 export function applyQuotaSuffix(
   models: Record<string, unknown> | null,
   accountManager: AccountManager,
-  previousSuffix: string
+  previousSuffix: string,
+  showOverageEstimate = false
 ): { changed: boolean; suffix: string } {
   if (!models) return { changed: false, suffix: previousSuffix }
-  const suffix = usageSuffix(accountManager)
-  if (!suffix || suffix === previousSuffix) return { changed: false, suffix: previousSuffix }
+  const suffix = usageSuffix(accountManager, showOverageEstimate)
+  if (suffix === previousSuffix) return { changed: false, suffix: previousSuffix }
 
   for (const model of Object.values(models)) {
     const entry = model as { name?: string }
     if (typeof entry.name !== 'string') continue
     entry.name = previousSuffix
-      ? entry.name.replace(previousSuffix, suffix)
-      : `${entry.name} ${suffix}`
+      ? entry.name.replace(previousSuffix, suffix).trimEnd()
+      : `${entry.name} ${suffix}`.trimEnd()
   }
   return { changed: true, suffix }
 }

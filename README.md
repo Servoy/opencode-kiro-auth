@@ -361,6 +361,7 @@ so it always lists what the plugin actually does.
   "max_payload_bytes": 5000000,
   "trace": false,
   "show_usage_in_model_name": true,
+  "show_overage_estimate_in_model_name": false,
   "hide_unavailable_models": true
 }
 ```
@@ -385,7 +386,8 @@ so it always lists what the plugin actually does.
 - `image_carry_forward`: Repeat an image on later turns of the conversation it arrived in. Without it the model loses sight of it after the first answer. Default: `true`.
 - `max_payload_bytes`: The request size, in bytes, above which a conversation is handed to OpenCode to compact, and trimmed by the plugin if it still does not fit. Kiro rejects requests above roughly 5.9 MB. Default: `5000000`.
 - `trace`: Log what each request carries and where its time went. Default: `false`.
-- `show_usage_in_model_name`: Append the account quota to every model name — the one place OpenCode renders for a provider in all its clients. Default: `true`.
+- `show_usage_in_model_name`: Append the account quota to every model name. Default: `true`.
+- `show_overage_estimate_in_model_name` (or `KIRO_SHOW_OVERAGE_ESTIMATE_IN_MODEL_NAME`): Opt in to showing the spent-credit overage estimate, calculated as the available used-credit counter × the reported overage price per credit. E.g. 25 spent credits at $0.04/credit display `overage est. $1.00`. This is what those credits would cost at that rate, not the actual bill or actual overage charges (included/free credits, plan and billing rules are not deducted). Requires quota display and a known rate. Default: `false`.
 - `hide_unavailable_models`: Leave out the models Kiro releases per account or region (Fable, Kimi K3, Sonnet 5.6, and on an EU profile Amazon Ergo, Grok 4.7 and GPT 6) when your account's catalog does not list them, so the picker shows what you can use. It only ever hides those models, never the ones everybody has, and it does nothing until a catalog is known: the first start on a machine, or accounts in more than one region or profile, show the full list. The catalog is read from the copy other projects already stored, so it costs no request. Default: `true`.
 
 ### Optional

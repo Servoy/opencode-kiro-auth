@@ -327,6 +327,11 @@ function applyEnvOverrides(config: KiroConfig): KiroConfig {
       config.usage_sync_max_retries
     ),
 
+    show_overage_estimate_in_model_name: parseBooleanEnv(
+      env.KIRO_SHOW_OVERAGE_ESTIMATE_IN_MODEL_NAME,
+      config.show_overage_estimate_in_model_name
+    ),
+
     usage_tracking_enabled: parseBooleanEnv(
       env.KIRO_USAGE_TRACKING_ENABLED,
       config.usage_tracking_enabled

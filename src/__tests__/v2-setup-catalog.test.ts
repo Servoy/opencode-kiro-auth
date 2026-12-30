@@ -3,19 +3,26 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { KiroAuthDetails, ManagedAccount } from '../plugin/types.js'
+import type { V2ProviderEditor } from '../v2/types.js'
 
 // Never use the caller's credential files or rely on another test file's DB.
 const fixtureDir = mkdtempSync(join(tmpdir(), 'kiro-v2-startup-'))
 const savedEnv = Object.fromEntries(
-  ['KIRO_CONFIG_DIR', 'KIRO_CACHE_DIR', 'XDG_DATA_HOME', 'LOCALAPPDATA', 'KIRO_API_KEY'].map(
-    (key) => [key, process.env[key]]
-  )
+  [
+    'KIRO_CONFIG_DIR',
+    'KIRO_CACHE_DIR',
+    'XDG_DATA_HOME',
+    'LOCALAPPDATA',
+    'KIRO_API_KEY',
+    'KIRO_SHOW_OVERAGE_ESTIMATE_IN_MODEL_NAME'
+  ].map((key) => [key, process.env[key]])
 )
 process.env.KIRO_CONFIG_DIR = join(fixtureDir, 'config')
 process.env.KIRO_CACHE_DIR = join(fixtureDir, 'cache')
 process.env.XDG_DATA_HOME = join(fixtureDir, 'data')
 process.env.LOCALAPPDATA = join(fixtureDir, 'data')
 delete process.env.KIRO_API_KEY
+delete process.env.KIRO_SHOW_OVERAGE_ESTIMATE_IN_MODEL_NAME
 mkdirSync(process.env.KIRO_CONFIG_DIR, { recursive: true })
 writeFileSync(
   join(process.env.KIRO_CONFIG_DIR, 'kiro.json'),
@@ -71,8 +78,8 @@ const account: ManagedAccount = {
   isHealthy: true,
   failCount: 0,
   lastUsed: 0,
-  usedCount: 0,
-  limitCount: 0
+  usedCount: 25,
+  limitCount: 100
 }
 
 /** Whether the host already holds a Kiro credential; false is the dead end. */
@@ -82,13 +89,14 @@ let hostLookupFails = false
 function fakeCtx() {
   const reg = { dispose: async () => {} }
   let reloaded = false
+  const modelNames: string[] = []
   const hookCalls: Array<{ name: string; options: unknown }> = []
   const ctx: unknown = {
     location: { directory: fixtureDir, project: { id: 'test' } },
     options: {},
     provider: {
-      transform: async (cb: (e: unknown) => void) => {
-        cb({ add: () => {}, update: () => {} })
+      transform: async (cb: (e: V2ProviderEditor) => void) => {
+        cb({ add: ({ models }) => modelNames.push(...models.map((m) => m.name)), update: () => {} })
         return reg
       },
       reload: async () => {}
@@ -137,12 +145,13 @@ function fakeCtx() {
       })
     }
   }
-  return { ctx, hookCalls }
+  return { ctx, hookCalls, modelNames }
 }
 
 describe('v2 startup with stored API-key account', () => {
   beforeAll(async () => {
     await kiroDb.upsertAccount(account)
+    kiroDb.saveQuotaInfo(account.id, { overageRate: 0.04 })
     expect(kiroDb.getAccounts().map((row) => row.id)).toEqual([account.id])
   })
 
@@ -150,13 +159,14 @@ describe('v2 startup with stored API-key account', () => {
     discoveryCalls = 0
     discovered.length = 0
     reportedStatus.length = 0
-    const { ctx, hookCalls } = fakeCtx()
+    const { ctx, hookCalls, modelNames } = fakeCtx()
     const cleanup = await createV2Setup('kiro')(ctx as never)
     try {
       expect(kiroDb.getAccounts().map((row) => row.id)).toEqual([account.id])
       expect(kiroDb.getAccounts()[0].access_token).toBe(KEY)
       return {
         hookCalls,
+        modelNames,
         discoveryCalls,
         capturedAuth: discovered[0],
         reportedStatus: [...reportedStatus]
@@ -233,6 +243,29 @@ describe('v2 startup with stored API-key account', () => {
       delete process.env.KIRO_API_KEY
       hostHasConnection = true
       hostLookupFails = false
+    }
+  })
+
+  test('v2 model names show estimated spent-credit price only when opted in', async () => {
+    const enabled = process.env.KIRO_SHOW_OVERAGE_ESTIMATE_IN_MODEL_NAME
+    async function names() {
+      const { ctx, modelNames } = fakeCtx()
+      const cleanup = await createV2Setup('kiro')(ctx as never)
+      try {
+        expect(modelNames.length).toBeGreaterThan(0)
+        return modelNames
+      } finally {
+        await cleanup()
+      }
+    }
+    try {
+      delete process.env.KIRO_SHOW_OVERAGE_ESTIMATE_IN_MODEL_NAME
+      expect((await names()).every((name) => !name.includes('overage est.'))).toBe(true)
+      process.env.KIRO_SHOW_OVERAGE_ESTIMATE_IN_MODEL_NAME = 'true'
+      expect((await names()).every((name) => name.includes('overage est. $1.00'))).toBe(true)
+    } finally {
+      if (enabled === undefined) delete process.env.KIRO_SHOW_OVERAGE_ESTIMATE_IN_MODEL_NAME
+      else process.env.KIRO_SHOW_OVERAGE_ESTIMATE_IN_MODEL_NAME = enabled
     }
   })
 })
