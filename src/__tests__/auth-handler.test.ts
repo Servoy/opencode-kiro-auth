@@ -567,6 +567,7 @@ describe('AuthHandler.initialize parks the API key account while no key is visib
   const savedEnvKey = process.env.KIRO_API_KEY
   const savedHome = process.env.HOME
   const savedXdg = process.env.XDG_DATA_HOME
+  const savedLocalAppData = process.env.LOCALAPPDATA
   let home: string
 
   beforeEach(() => {
@@ -574,6 +575,7 @@ describe('AuthHandler.initialize parks the API key account while no key is visib
     home = mkdtempSync(join(tmpdir(), 'kiro-reconcile-'))
     process.env.HOME = home
     process.env.XDG_DATA_HOME = join(home, '.local', 'share')
+    process.env.LOCALAPPDATA = process.env.XDG_DATA_HOME
   })
   afterEach(() => {
     if (savedEnvKey === undefined) delete process.env.KIRO_API_KEY
@@ -582,6 +584,8 @@ describe('AuthHandler.initialize parks the API key account while no key is visib
     else process.env.HOME = savedHome
     if (savedXdg === undefined) delete process.env.XDG_DATA_HOME
     else process.env.XDG_DATA_HOME = savedXdg
+    if (savedLocalAppData === undefined) delete process.env.LOCALAPPDATA
+    else process.env.LOCALAPPDATA = savedLocalAppData
     rmSync(home, { recursive: true, force: true })
   })
 
@@ -592,8 +596,10 @@ describe('AuthHandler.initialize parks the API key account while no key is visib
     writeFileSync(join(dir, 'auth.json'), JSON.stringify(auth))
   }
 
-  // A real kiroDb seeded with an apikey account; the reconcile deletes from it.
-  async function seedApiKeyAccount(): Promise<{ id: string }> {
+  // A real kiroDb seeded with an API-key account; reconcile must preserve its row.
+  async function seedApiKeyAccount(
+    key = 'ksk_WITHDRAWN00000000000000000000000'
+  ): Promise<{ id: string }> {
     const { kiroDb } = await import('../plugin/storage/sqlite.js')
     for (const row of kiroDb.getAccounts()) await kiroDb.deleteAccount(row.id)
     const acc = makeAccount({
@@ -601,7 +607,8 @@ describe('AuthHandler.initialize parks the API key account while no key is visib
       email: 'pipeline@x',
       authMethod: 'apikey',
       profileArn: 'arn:aws:codewhisperer:eu-central-1:1:profile/P',
-      accessToken: 'ksk_WITHDRAWN00000000000000000000000'
+      accessToken: key,
+      refreshToken: apiKeyFingerprint(key)
     })
     await kiroDb.upsertAccount(acc)
     return { id: acc.id }
@@ -650,9 +657,10 @@ describe('AuthHandler.initialize parks the API key account while no key is visib
 
   test('keeps the account when a key is still configured, even with no host entry', async () => {
     const { kiroDb } = await import('../plugin/storage/sqlite.js')
-    await seedApiKeyAccount()
+    const key = 'ksk_STILLCONFIGURED0000000000000000'
+    await seedApiKeyAccount(key)
     writeHostAuth(undefined)
-    process.env.KIRO_API_KEY = 'ksk_STILLCONFIGURED0000000000000000'
+    process.env.KIRO_API_KEY = key
 
     await handlerOver({ getAccounts: () => [], toAuthDetails: () => makeAuth() }).initialize()
 

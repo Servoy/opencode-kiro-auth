@@ -47,6 +47,33 @@ export function createV2Setup(id: string) {
     const authHandler = new AuthHandler(config, repository, id)
     const accountManager = await AccountManager.loadFromDisk(config.account_selection_strategy)
     authHandler.setAccountManager(accountManager)
+    const registrations: V2Registration[] = []
+
+    await ctx.integration.transform((editor) => {
+      editor.update(id, (integration) => {
+        integration.name = 'Kiro'
+      })
+      for (const registration of buildIntegrationMethods(id, authHandler.getMethods() as never)) {
+        editor.method.update(registration)
+      }
+      // The host connects from KIRO_API_KEY itself (CI, a GUI-launched IDE) and
+      // keeps env methods out of the sign-in picker — no second API-key row.
+      editor.method.update(buildEnvMethodRegistration(id))
+    })
+    await ctx.integration.reload()
+
+    // Resolve after reload, before reconcile. A rejected lookup is not proof
+    // that the host has no credential, and must not fall back to auth.json.
+    let hostConnection: unknown
+    let connectionLookupFailed = false
+    try {
+      hostConnection = await ctx.integration.connection.active(id)
+      authHandler.setHostCredentialState(hostConnection === undefined ? 'absent' : 'present')
+    } catch {
+      connectionLookupFailed = true
+      authHandler.setHostCredentialState('unavailable')
+      logger.warn('V2: host credential lookup failed')
+    }
     await authHandler.initialize(toast)
     logAccountDiagnostics(accountManager.getAccounts(), config.auto_sync_kiro_cli === true)
 
@@ -63,24 +90,10 @@ export function createV2Setup(id: string) {
       config.default_region || 'us-east-1'
     )
 
-    const registrations: V2Registration[] = []
-
-    await ctx.integration.transform((editor) => {
-      editor.update(id, (integration) => {
-        integration.name = 'Kiro'
-      })
-      for (const registration of buildIntegrationMethods(id, authHandler.getMethods() as never)) {
-        editor.method.update(registration)
-      }
-      // The host connects from KIRO_API_KEY itself (CI, a GUI-launched IDE) and
-      // keeps env methods out of the sign-in picker — no second API-key row.
-      editor.method.update(buildEnvMethodRegistration(id))
-    })
-    await ctx.integration.reload()
-
     const hasUsableAccount = accountManager.getCurrentOrNext() !== null
-    const hostConnection = await ctx.integration.connection.active(id).catch(() => undefined)
-    const willNotRegister = warnIfProviderWillNotRegister(hasUsableAccount, !!hostConnection)
+    const willNotRegister =
+      !connectionLookupFailed &&
+      warnIfProviderWillNotRegister(hasUsableAccount, hostConnection !== undefined)
 
     // Tell the host, not just the log. A `needs_auth` status makes it render a
     // sign-in prompt; without a connection to attach it to there is nothing to

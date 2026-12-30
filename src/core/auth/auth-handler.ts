@@ -18,6 +18,8 @@ import {
 import { IdcAuthMethod } from './idc-auth-method.js'
 import { TokenRefresher } from './token-refresher.js'
 
+type HostCredentialState = 'present' | 'absent' | 'unavailable'
+
 type ToastFunction = (message: string, variant: 'info' | 'warning' | 'success' | 'error') => void
 
 /**
@@ -66,6 +68,7 @@ function idcPrompts(configStartUrl?: string, configRegion?: string) {
 export class AuthHandler {
   private accountManager?: any
   private startupUsageFetched = false
+  private hostCredentialState?: HostCredentialState
 
   constructor(
     private config: any,
@@ -73,6 +76,11 @@ export class AuthHandler {
     /** Provider id, to read the host's auth entry during reconcile. */
     private providerId: string = 'kiro'
   ) {}
+
+  /** V2 startup uses the integration store, never the legacy auth.json. */
+  setHostCredentialState(state: HostCredentialState): void {
+    this.hostCredentialState = state
+  }
 
   async initialize(showToast?: ToastFunction): Promise<void> {
     const { syncFromKiroCli } = await import('../../plugin/sync/kiro-cli.js')
@@ -202,12 +210,21 @@ export class AuthHandler {
    */
   private async reconcileApiKeyWithHost(): Promise<void> {
     if (configuredApiKey(this.config)) return
-    if (hostHasCredential(this.providerId)) return
+    const state =
+      this.hostCredentialState ?? (hostHasCredential(this.providerId) ? 'present' : 'absent')
+    if (state === 'present') return
 
     const parked = (this.accountManager?.getAccounts() ?? []).filter(
       (a: ManagedAccount) => a.authMethod === 'apikey'
     )
     for (const acc of parked) this.accountManager?.detachAccount(acc)
+    if (state === 'unavailable') {
+      logger.warn(
+        'API key reconcile: v2 host credential lookup failed; stored API-key accounts parked for this startup, not deleted',
+        { count: parked.length }
+      )
+      return
+    }
     if (parked.length === 0) return
     logger.warn(
       'API key not visible to this process (no KIRO_API_KEY, no api_key in kiro.json, no host credential): stored API-key account(s) parked, not deleted',
