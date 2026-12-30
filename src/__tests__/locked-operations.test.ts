@@ -1,5 +1,5 @@
 import { describe, expect, mock, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -80,3 +80,15 @@ describe('withDatabaseLock in-process serialisation', () => {
     }
   })
 })
+
+test('a failed db file creation does not poison the next write', async () => {
+  const { dir, path } = tmpDbPath()
+  const blocked = join(dir, 'not-a-directory')
+  writeFileSync(blocked, 'this is a file')
+  try {
+    await expect(withDatabaseLock(join(blocked, 'db'), async () => {})).rejects.toThrow()
+    expect(await withDatabaseLock(path, async () => 'next write')).toBe('next write')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}, 2000)
