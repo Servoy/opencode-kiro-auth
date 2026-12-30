@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ManagedAccount } from '../plugin/types.js'
+import { closeDbAndRemoveDir } from './helpers/cleanup.js'
 
 const realLogger = await import('../plugin/logger.js')
 mock.module('../plugin/logger.js', () => ({
@@ -114,12 +115,11 @@ beforeEach(() => {
   installFetch()
 })
 
-afterEach(() => {
+afterEach(async () => {
   globalThis.fetch = originalFetch
   if (savedEnvKey === undefined) delete process.env.KIRO_API_KEY
   else process.env.KIRO_API_KEY = savedEnvKey
-  db.close()
-  rmSync(dir, { recursive: true, force: true })
+  await closeDbAndRemoveDir(db, dir)
 })
 
 describe('API key sign-in', () => {

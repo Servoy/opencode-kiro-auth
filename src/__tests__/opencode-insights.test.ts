@@ -13,6 +13,7 @@ import {
   type MessageRow
 } from '../plugin/opencode-insights.js'
 import { openDatabase } from '../plugin/storage/database-driver.js'
+import { removeDirRobust } from './helpers/cleanup.js'
 
 const DAY = 24 * 60 * 60 * 1000
 const NOW = 1_800_000_000_000
@@ -30,6 +31,7 @@ function fixtureDb(opts: { parts?: boolean } = {}): {
   const dir = mkdtempSync(join(tmpdir(), 'kiro-ocdb-'))
   const path = join(dir, 'opencode.db')
   const db = openDatabase(path)
+  openHandles.push(db)
   if (opts.parts) {
     db.exec(`CREATE TABLE session_part (
       message_id TEXT NOT NULL, session_id TEXT NOT NULL, ordinal INTEGER NOT NULL,
@@ -115,8 +117,19 @@ interface FixtureMessage {
 }
 
 const dirs: string[] = []
-afterEach(() => {
-  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
+// fixtureDb and friends open handles that tests never close; bun:sqlite on
+// Windows keeps the file locked until the handle is released, so afterEach
+// closes them all first and then deletes with retry.
+const openHandles: { close(): void }[] = []
+afterEach(async () => {
+  for (const h of openHandles.splice(0)) {
+    try {
+      h.close()
+    } catch {
+      // already closed
+    }
+  }
+  for (const d of dirs.splice(0)) await removeDirRobust(d)
   delete process.env.OPENCODE_DB
   resetOpenCodeInsightsForTest()
 })
