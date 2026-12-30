@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import { applyQuotaSuffix, usageSuffix } from '../plugin/quota-suffix.js'
 
-function mgr(accounts: Array<{ usedCount?: number; limitCount?: number }>): any {
+function mgr(
+  accounts: Array<{ usedCount?: number; limitCount?: number; overageRate?: number }>
+): any {
   return { getAccounts: () => accounts }
 }
 
@@ -57,4 +59,27 @@ describe('applyQuotaSuffix', () => {
     expect(changed).toBe(false)
     expect(suffix).toBe('')
   })
+})
+
+test('dollar estimate is opt-in and never shown for an invalid rate', () => {
+  const manager = mgr([{ usedCount: 25, limitCount: 100, overageRate: 0.04 }])
+  expect(usageSuffix(manager)).toBe('· 25%')
+  expect(usageSuffix(manager, true)).toBe('· 25% · overage est. $1.00')
+  expect(usageSuffix(mgr([{ usedCount: 25, limitCount: 100, overageRate: NaN }]), true)).toBe(
+    '· 25%'
+  )
+  expect(usageSuffix(mgr([{ usedCount: 25, limitCount: 100 }]), true)).toBe('· 25%')
+})
+
+test('replaces price estimate instead of stacking and removes absent quota', () => {
+  const models = { a: { name: 'Claude · 25% · overage est. $1.00' } }
+  const next = applyQuotaSuffix(
+    models,
+    mgr([{ usedCount: 30, limitCount: 100, overageRate: 0.04 }]),
+    '· 25% · overage est. $1.00',
+    true
+  )
+  expect(models.a.name).toBe('Claude · 30% · overage est. $1.20')
+  expect(applyQuotaSuffix(models, mgr([]), next.suffix, true).changed).toBe(true)
+  expect(models.a.name).toBe('Claude')
 })

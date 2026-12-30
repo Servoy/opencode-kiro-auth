@@ -301,6 +301,10 @@ function applyEnvOverrides(config: KiroConfig): KiroConfig {
       config.rate_limit_retry_delay_ms
     ),
 
+    rate_limit_max_wait_ms: KiroConfigSchema.shape.rate_limit_max_wait_ms
+      .catch(config.rate_limit_max_wait_ms)
+      .parse(parseNumberEnv(env.KIRO_RATE_LIMIT_MAX_WAIT_MS, config.rate_limit_max_wait_ms)),
+
     rate_limit_max_retries: parseNumberEnv(
       env.KIRO_RATE_LIMIT_MAX_RETRIES,
       config.rate_limit_max_retries
@@ -321,6 +325,11 @@ function applyEnvOverrides(config: KiroConfig): KiroConfig {
     usage_sync_max_retries: parseNumberEnv(
       env.KIRO_USAGE_SYNC_MAX_RETRIES,
       config.usage_sync_max_retries
+    ),
+
+    show_overage_estimate_in_model_name: parseBooleanEnv(
+      env.KIRO_SHOW_OVERAGE_ESTIMATE_IN_MODEL_NAME,
+      config.show_overage_estimate_in_model_name
     ),
 
     usage_tracking_enabled: parseBooleanEnv(

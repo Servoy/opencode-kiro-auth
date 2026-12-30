@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { AccountSelector } from '../core/account/account-selector.js'
+import { RateLimitWaitBudget, RateLimitWaitError } from '../core/request/rate-limit-wait.js'
 import { AccountManager } from '../plugin/accounts.js'
 import type { ManagedAccount } from '../plugin/types.js'
 
@@ -87,4 +88,41 @@ describe('a session stays on the account that served it', () => {
     const { selector } = selectorFor([account('acc-a')])
     expect((await selector.selectHealthyAccount(quiet))!.id).toBe('acc-a')
   })
+})
+
+describe('CLI recovery does not resurrect parked API keys', () => {
+  test('an empty live pool remains empty if CLI sync only finds a stored API key', async () => {
+    const parked = { ...account('parked-key'), authMethod: 'apikey' as const }
+    const manager = new AccountManager([])
+    const selector = new AccountSelector(
+      manager,
+      { auto_sync_kiro_cli: true, account_selection_strategy: 'round-robin' },
+      async () => {},
+      { findAll: async () => [parked], invalidateCache: () => {} } as any
+    )
+    await expect(selector.selectHealthyAccount(quiet)).rejects.toThrow('No accounts')
+    expect(manager.getAccounts()).toEqual([])
+  })
+})
+
+test('all rate-limited accounts share the one-wait budget and never trigger reauth for a 429', async () => {
+  const a = account('limited-a')
+  const b = account('limited-b')
+  a.rateLimitResetTime = b.rateLimitResetTime = Date.now() + 20_000
+  const { selector } = selectorFor([a, b])
+  const waits: number[] = []
+  ;(selector as any).sleep = async (ms: number) => {
+    waits.push(ms)
+  }
+  const budget = new RateLimitWaitBudget(60_000)
+  expect(await selector.selectHealthyAccount(quiet, undefined, budget)).toBeNull()
+  await expect(selector.selectHealthyAccount(quiet, undefined, budget)).rejects.toBeInstanceOf(
+    RateLimitWaitError
+  )
+  expect(waits.length).toBe(1)
+  expect(waits[0]).toBeGreaterThan(0)
+  expect(waits[0]).toBeLessThanOrEqual(20_000)
+  await expect(
+    selector.selectHealthyAccount(quiet, undefined, new RateLimitWaitBudget(0))
+  ).rejects.toBeInstanceOf(RateLimitWaitError)
 })

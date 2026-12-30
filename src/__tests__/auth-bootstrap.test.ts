@@ -11,9 +11,11 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { bootstrapAuthIfNeeded, hasApiKey, hostHasCredential } from '../plugin/auth-bootstrap.js'
+import { hostAuthDir } from './helpers/cleanup.js'
 
 const originalHome = process.env.HOME
 const originalXdgDataHome = process.env.XDG_DATA_HOME
+const originalLocalAppData = process.env.LOCALAPPDATA
 const originalKiroCliDbPath = process.env.KIROCLI_DB_PATH
 const originalApiKey = process.env.KIRO_API_KEY
 
@@ -30,6 +32,9 @@ afterEach(() => {
   if (originalXdgDataHome === undefined) delete process.env.XDG_DATA_HOME
   else process.env.XDG_DATA_HOME = originalXdgDataHome
 
+  if (originalLocalAppData === undefined) delete process.env.LOCALAPPDATA
+  else process.env.LOCALAPPDATA = originalLocalAppData
+
   if (originalKiroCliDbPath === undefined) delete process.env.KIROCLI_DB_PATH
   else process.env.KIROCLI_DB_PATH = originalKiroCliDbPath
 
@@ -41,12 +46,15 @@ function setupBootstrapFixture() {
   const home = mkdtempSync(join(tmpdir(), 'kiro-auth-bootstrap-'))
   process.env.HOME = home
   process.env.XDG_DATA_HOME = join(home, '.local', 'share')
+  // getOpenCodeAuthPath reads LOCALAPPDATA on Windows — without this the plugin
+  // resolves the developer's real auth.json instead of the fixture's.
+  if (process.platform === 'win32') process.env.LOCALAPPDATA = join(home, 'AppData', 'Local')
 
   const cliDbPath = join(home, 'kiro-cli.sqlite3')
   writeFileSync(cliDbPath, '')
   process.env.KIROCLI_DB_PATH = cliDbPath
 
-  const authDir = join(home, '.local', 'share', 'opencode')
+  const authDir = hostAuthDir(home)
   const authPath = join(authDir, 'auth.json')
   mkdirSync(authDir, { recursive: true })
 
@@ -58,9 +66,10 @@ function setupNoCliDbFixture() {
   const home = mkdtempSync(join(tmpdir(), 'kiro-auth-nocli-'))
   process.env.HOME = home
   process.env.XDG_DATA_HOME = join(home, '.local', 'share')
+  if (process.platform === 'win32') process.env.LOCALAPPDATA = join(home, 'AppData', 'Local')
   process.env.KIROCLI_DB_PATH = join(home, 'does-not-exist.sqlite3')
 
-  const authDir = join(home, '.local', 'share', 'opencode')
+  const authDir = hostAuthDir(home)
   const authPath = join(authDir, 'auth.json')
   mkdirSync(authDir, { recursive: true })
 
@@ -91,16 +100,21 @@ describe('bootstrapAuthIfNeeded', () => {
     rmSync(home, { recursive: true, force: true })
   })
 
-  test('preserves restrictive auth.json permissions when rewriting', () => {
-    const { home, authPath } = setupBootstrapFixture()
-    writeFileSync(authPath, JSON.stringify({ github: { type: 'api', key: 'existing' } }, null, 2))
-    chmodSync(authPath, 0o600)
+  // POSIX only: Windows has no POSIX mode bits — chmodSync(0o600) leaves the
+  // file reporting 0o666, so the assertion can never hold there.
+  test.if(process.platform !== 'win32')(
+    'preserves restrictive auth.json permissions when rewriting',
+    () => {
+      const { home, authPath } = setupBootstrapFixture()
+      writeFileSync(authPath, JSON.stringify({ github: { type: 'api', key: 'existing' } }, null, 2))
+      chmodSync(authPath, 0o600)
 
-    bootstrapAuthIfNeeded('kiro')
+      bootstrapAuthIfNeeded('kiro')
 
-    expect(statSync(authPath).mode & 0o777).toBe(0o600)
-    rmSync(home, { recursive: true, force: true })
-  })
+      expect(statSync(authPath).mode & 0o777).toBe(0o600)
+      rmSync(home, { recursive: true, force: true })
+    }
+  )
 
   test('no CLI DB and no API key: skips, leaving auth.json untouched', () => {
     const { home, authPath } = setupNoCliDbFixture()

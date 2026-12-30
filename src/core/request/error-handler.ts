@@ -1,6 +1,7 @@
 import type { AccountManager } from '../../plugin/accounts'
 import * as logger from '../../plugin/logger'
 import type { ManagedAccount } from '../../plugin/types'
+import { RateLimitWaitBudget, retryAfterMs } from './rate-limit-wait.js'
 
 type ToastFunction = (message: string, variant: 'info' | 'warning' | 'success' | 'error') => void
 
@@ -10,17 +11,20 @@ interface RequestContext {
   // Time spent in rate-limit sleeps, propagated up so the retry strategy can
   // exclude it from the request timeout budget.
   excludedMs?: number
+  rateLimitBudget?: RateLimitWaitBudget
 }
 
 interface ErrorHandlerConfig {
   rate_limit_max_retries: number
   rate_limit_retry_delay_ms: number
+  rate_limit_max_wait_ms?: number
 }
 
 export class ErrorHandler {
   constructor(
     private config: ErrorHandlerConfig,
-    private accountManager: AccountManager
+    private accountManager: AccountManager,
+    private sleepFn: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))
   ) {}
 
   async handle(
@@ -120,7 +124,7 @@ export class ErrorHandler {
     }
 
     if (response.status === 429) {
-      const w = parseInt(response.headers.get('retry-after') || '60') * 1000
+      const w = retryAfterMs(response.headers.get('retry-after'))
       logger.warn(`HTTP 429 on ${account.email}: rate limited, retry-after=${Math.ceil(w / 1000)}s`)
       const count = this.accountManager.getAccountCount()
 
@@ -130,18 +134,25 @@ export class ErrorHandler {
         return { shouldRetry: true, switchAccount: true }
       }
 
-      // Single account: nothing to switch to. Retry immediately instead of sleeping,
-      // bounded by rate_limit_max_retries, then fail loudly.
-      if (context.retry < this.config.rate_limit_max_retries) {
+      const budget =
+        context.rateLimitBudget ?? new RateLimitWaitBudget(this.config.rate_limit_max_wait_ms)
+      if (context.retry < this.config.rate_limit_max_retries && budget.reserve(w)) {
         showToast(
-          `429: rate limited (server asked for ${Math.ceil(w / 1000)}s). Retrying now...`,
+          `429: rate limited (server asked for ${Math.ceil(w / 1000)}s). Waiting before retry...`,
           'warning'
         )
-        return { shouldRetry: true, newContext: { ...context, retry: context.retry + 1 } }
+        await this.sleep(w)
+        return {
+          shouldRetry: true,
+          newContext: {
+            ...context,
+            retry: context.retry + 1,
+            rateLimitBudget: budget,
+            excludedMs: (context.excludedMs ?? 0) + w
+          }
+        }
       }
-      const rateLimitedMsg =
-        `Rate limited: the server asked for ${Math.ceil(w / 1000)}s after ` +
-        `${this.config.rate_limit_max_retries} retries. Add a second Kiro account or retry shortly.`
+      const rateLimitedMsg = budget.error(w)
       showToast(`429: ${rateLimitedMsg}`, 'error')
       return { shouldRetry: false, terminalReason: rateLimitedMsg }
     }
@@ -267,6 +278,6 @@ export class ErrorHandler {
   }
 
   private sleep(ms: number): Promise<void> {
-    return new Promise((r) => setTimeout(r, ms))
+    return this.sleepFn(ms)
   }
 }

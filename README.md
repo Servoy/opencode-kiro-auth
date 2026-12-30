@@ -338,6 +338,7 @@ so it always lists what the plugin actually does.
   "default_region": "us-east-1",
   "rate_limit_retry_delay_ms": 5000,
   "rate_limit_max_retries": 3,
+  "rate_limit_max_wait_ms": 60000,
   "max_request_iterations": 20,
   "request_timeout_ms": 300000,
   "stream_idle_timeout_ms": 120000,
@@ -360,6 +361,7 @@ so it always lists what the plugin actually does.
   "max_payload_bytes": 5000000,
   "trace": false,
   "show_usage_in_model_name": true,
+  "show_overage_estimate_in_model_name": false,
   "hide_unavailable_models": true
 }
 ```
@@ -370,6 +372,7 @@ so it always lists what the plugin actually does.
 - `default_region`: Region used when an account does not name one. Only `"us-east-1"` and `"eu-central-1"` host Kiro — the `management`, `runtime` and `q` endpoints have no DNS record anywhere else in the commercial partition — so anything else is replaced by `"us-east-1"` and the substitution is logged. This is not `idc_region`: Identity Center is a different service and runs wherever your organisation put it, so that setting still takes any AWS region. Default: `"us-east-1"`.
 - `rate_limit_retry_delay_ms`: How long to wait after a 429 before trying again. Default: `5000`.
 - `rate_limit_max_retries`: How many times, before the error is shown instead. Default: `3`.
+- `rate_limit_max_wait_ms` (or `KIRO_RATE_LIMIT_MAX_WAIT_MS`): Maximum plugin-level 429 wait per request, shared across attempts and accounts (at most one wait). Default: `60000`; `0` disables waiting. If the server asks for longer or the wait is already spent, return a clear 429. The AWS SDK has its own internal retry behavior.
 - `max_request_iterations`: Attempts within one request — account switches, token refreshes, retries. Not agent steps: the guard against a request that never settles. Default: `20`.
 - `request_timeout_ms`: How long Kiro may take to _start_ answering, and how long we keep retrying one request. Not a limit on the answer: once it starts streaming it runs to the end. The wait grows with the conversation — a 300k-token history has been measured at 77 seconds. Default: `300000`.
 - `stream_idle_timeout_ms`: How long Kiro may stay silent between two events of an answer that is already streaming. `request_timeout_ms` stops counting once the response headers arrive, so without this a stream that stops mid-answer waits forever. A stall before any output is retried like a 503; after that the answer ends with an error instead of hanging. `0` turns the watchdog off. Default: `120000`.
@@ -383,7 +386,8 @@ so it always lists what the plugin actually does.
 - `image_carry_forward`: Repeat an image on later turns of the conversation it arrived in. Without it the model loses sight of it after the first answer. Default: `true`.
 - `max_payload_bytes`: The request size, in bytes, above which a conversation is handed to OpenCode to compact, and trimmed by the plugin if it still does not fit. Kiro rejects requests above roughly 5.9 MB. Default: `5000000`.
 - `trace`: Log what each request carries and where its time went. Default: `false`.
-- `show_usage_in_model_name`: Append the account quota to every model name — the one place OpenCode renders for a provider in all its clients. Default: `true`.
+- `show_usage_in_model_name`: Append the account quota to every model name. Default: `true`.
+- `show_overage_estimate_in_model_name` (or `KIRO_SHOW_OVERAGE_ESTIMATE_IN_MODEL_NAME`): Opt in to showing the spent-credit overage estimate, calculated as the available used-credit counter × the reported overage price per credit. E.g. 25 spent credits at $0.04/credit display `overage est. $1.00`. This is what those credits would cost at that rate, not the actual bill or actual overage charges (included/free credits, plan and billing rules are not deducted). Requires quota display and a known rate. Default: `false`.
 - `hide_unavailable_models`: Leave out the models Kiro releases per account or region (Fable, Kimi K3, Sonnet 5.6, and on an EU profile Amazon Ergo, Grok 4.7 and GPT 6) when your account's catalog does not list them, so the picker shows what you can use. It only ever hides those models, never the ones everybody has, and it does nothing until a catalog is known: the first start on a machine, or accounts in more than one region or profile, show the full list. The catalog is read from the copy other projects already stored, so it costs no request. Default: `true`.
 
 ### Optional

@@ -14,6 +14,7 @@ import { imageCache } from '../plugin/image-cache.js'
 import * as logger from '../plugin/logger.js'
 import { shouldHideUnserved } from '../plugin/model-registry.js'
 import { refreshModelCatalog, subscribeCatalogUpdated } from '../plugin/models.js'
+import { usageSuffix } from '../plugin/quota-suffix.js'
 import { clearSdkClientCache } from '../plugin/sdk-client.js'
 import { kiroDb } from '../plugin/storage/sqlite.js'
 import { noopToast, type ToastFn } from '../plugin/toast.js'
@@ -47,6 +48,33 @@ export function createV2Setup(id: string) {
     const authHandler = new AuthHandler(config, repository, id)
     const accountManager = await AccountManager.loadFromDisk(config.account_selection_strategy)
     authHandler.setAccountManager(accountManager)
+    const registrations: V2Registration[] = []
+
+    await ctx.integration.transform((editor) => {
+      editor.update(id, (integration) => {
+        integration.name = 'Kiro'
+      })
+      for (const registration of buildIntegrationMethods(id, authHandler.getMethods() as never)) {
+        editor.method.update(registration)
+      }
+      // The host connects from KIRO_API_KEY itself (CI, a GUI-launched IDE) and
+      // keeps env methods out of the sign-in picker — no second API-key row.
+      editor.method.update(buildEnvMethodRegistration(id))
+    })
+    await ctx.integration.reload()
+
+    // Resolve after reload, before reconcile. A rejected lookup is not proof
+    // that the host has no credential, and must not fall back to auth.json.
+    let hostConnection: unknown
+    let connectionLookupFailed = false
+    try {
+      hostConnection = await ctx.integration.connection.active(id)
+      authHandler.setHostCredentialState(hostConnection === undefined ? 'absent' : 'present')
+    } catch {
+      connectionLookupFailed = true
+      authHandler.setHostCredentialState('unavailable')
+      logger.warn('V2: host credential lookup failed')
+    }
     await authHandler.initialize(toast)
     logAccountDiagnostics(accountManager.getAccounts(), config.auto_sync_kiro_cli === true)
 
@@ -63,24 +91,10 @@ export function createV2Setup(id: string) {
       config.default_region || 'us-east-1'
     )
 
-    const registrations: V2Registration[] = []
-
-    await ctx.integration.transform((editor) => {
-      editor.update(id, (integration) => {
-        integration.name = 'Kiro'
-      })
-      for (const registration of buildIntegrationMethods(id, authHandler.getMethods() as never)) {
-        editor.method.update(registration)
-      }
-      // The host connects from KIRO_API_KEY itself (CI, a GUI-launched IDE) and
-      // keeps env methods out of the sign-in picker — no second API-key row.
-      editor.method.update(buildEnvMethodRegistration(id))
-    })
-    await ctx.integration.reload()
-
     const hasUsableAccount = accountManager.getCurrentOrNext() !== null
-    const hostConnection = await ctx.integration.connection.active(id).catch(() => undefined)
-    const willNotRegister = warnIfProviderWillNotRegister(hasUsableAccount, !!hostConnection)
+    const willNotRegister =
+      !connectionLookupFailed &&
+      warnIfProviderWillNotRegister(hasUsableAccount, hostConnection !== undefined)
 
     // Tell the host, not just the log. A `needs_auth` status makes it render a
     // sign-in prompt; without a connection to attach it to there is nothing to
@@ -115,6 +129,12 @@ export function createV2Setup(id: string) {
       ).catch(() => {})
     }
 
+    const currentQuota = () =>
+      config.show_usage_in_model_name
+        ? usageSuffix(accountManager, config.show_overage_estimate_in_model_name)
+        : ''
+    let lastQuota = currentQuota()
+
     // Re-read at every (re-)registration: the first one may run before any catalog is
     // known and lists everything, the reload after the catalog arrives narrows it.
     registrations.push(
@@ -122,7 +142,7 @@ export function createV2Setup(id: string) {
         const { info, models } = buildV2Provider(
           id,
           baseURL,
-          '',
+          currentQuota(),
           undefined,
           shouldHideUnserved(config, accountManager)
         )
@@ -163,25 +183,16 @@ export function createV2Setup(id: string) {
             headers[key] = value
           })
           event.response = await bridge.handleRequest(url, { body, headers })
+          const quota = currentQuota()
+          if (quota !== lastQuota) {
+            lastQuota = quota
+            ctx.provider.reload().catch(() => logger.debug('[V2] provider quota reload failed'))
+            ctx.model.reload().catch(() => logger.debug('[V2] model quota reload failed'))
+          }
         },
         onlyKiro
       )
     )
-
-    // Live quota-in-model-name (v1 parity) is a follow-up: on v2 it must go
-    // through ctx.model.transform, which the host replays on reload, not by
-    // mutating registered objects in place. The subscription is held so cleanup
-    // can abort it once that path lands.
-    const controller = new AbortController()
-    void (async () => {
-      try {
-        for await (const _event of ctx.event.subscribe({ signal: controller.signal })) {
-          // Intentionally idle until the model.transform-based suffix lands.
-        }
-      } catch {
-        // Subscription aborts on cleanup; nothing to recover.
-      }
-    })()
 
     // When the catalog populates (live fetch on the first request, or stored
     // restore in a second project), re-register the provider with the now
@@ -201,7 +212,6 @@ export function createV2Setup(id: string) {
     })
 
     return async () => {
-      controller.abort()
       unsubscribeCatalog()
       for (const registration of registrations) {
         await registration.dispose().catch(() => {})

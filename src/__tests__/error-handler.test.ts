@@ -1,5 +1,6 @@
 import { describe, expect, mock, test } from 'bun:test'
 import { ErrorHandler } from '../core/request/error-handler.js'
+import { RateLimitWaitBudget, retryAfterMs } from '../core/request/rate-limit-wait.js'
 import { AccountManager } from '../plugin/accounts.js'
 import type { ManagedAccount } from '../plugin/types.js'
 import { makeKiroDbStub } from './helpers/kiro-db-stub.js'
@@ -194,39 +195,68 @@ describe('ErrorHandler: 403 multi account', () => {
 // ── 429 ───────────────────────────────────────────────────────────────────────
 
 describe('ErrorHandler: 429', () => {
-  test('single account is NOT marked rate-limited — nothing to switch to, and marking it made the selector sleep', async () => {
+  test('a single account waits once, does not park the account, then returns a clear 429', async () => {
     const acc = makeAccount()
     const mgr = new AccountManager([acc])
-    const handler = new ErrorHandler(defaultConfig, mgr)
-    const res = new Response('', { status: 429, headers: { 'retry-after': '60' } })
+    const sleep = mock(async (_ms: number) => {})
+    const handler = new ErrorHandler(defaultConfig, mgr, sleep)
+    const res = () => new Response('', { status: 429, headers: { 'retry-after': '20' } })
+    const budget = new RateLimitWaitBudget()
     const before = acc.rateLimitResetTime
-    const result = await handler.handle(null, res, acc, { retry: 0 }, noToast)
-    expect(result.shouldRetry).toBe(true)
-    expect(acc.rateLimitResetTime).toBe(before)
-  })
-
-  test('single account NEVER sleeps — it retries immediately, bounded, then fails', async () => {
-    const acc = makeAccount()
-    const mgr = new AccountManager([acc])
-    const handler = new ErrorHandler(defaultConfig, mgr)
-    const res = () => new Response('', { status: 429, headers: { 'retry-after': '60' } })
-
-    const start = Date.now()
-    const first = await handler.handle(null, res(), acc, { retry: 0 }, noToast)
-    expect(Date.now() - start).toBeLessThan(200)
+    const first = await handler.handle(
+      null,
+      res(),
+      acc,
+      { retry: 0, rateLimitBudget: budget },
+      noToast
+    )
     expect(first.shouldRetry).toBe(true)
     expect(first.newContext?.retry).toBe(1)
-    expect(first.newContext?.excludedMs).toBeUndefined()
-
-    // past rate_limit_max_retries it fails loudly instead of sleeping
+    expect(first.newContext?.excludedMs).toBe(20_000)
+    expect(acc.rateLimitResetTime).toBe(before)
+    // Even a reset retry counter (account/model switch) cannot restore the budget.
     const last = await handler.handle(
       null,
       res(),
       acc,
-      { retry: defaultConfig.rate_limit_max_retries },
+      { retry: 0, rateLimitBudget: budget },
       noToast
     )
     expect(last.shouldRetry).toBe(false)
+    expect(last.terminalReason).toContain('Rate limited')
+    expect(sleep.mock.calls).toEqual([[20_000]])
+  })
+
+  test('longer Retry-After, disabled budget and exhausted retries stop without sleeping', async () => {
+    const acc = makeAccount()
+    const mgr = new AccountManager([acc])
+    const sleep = mock(async (_ms: number) => {})
+    for (const [max, seconds, retry] of [
+      [60_000, 90, 0],
+      [0, 1, 0],
+      [60_000, 1, 3]
+    ]) {
+      const handler = new ErrorHandler(
+        { ...defaultConfig, rate_limit_max_wait_ms: max! },
+        mgr,
+        sleep
+      )
+      const res = new Response('', { status: 429, headers: { 'retry-after': String(seconds) } })
+      const result = await handler.handle(null, res, acc, { retry: retry! }, noToast)
+      expect(result.shouldRetry).toBe(false)
+    }
+    expect(sleep).not.toHaveBeenCalled()
+  })
+
+  test('Retry-After parses valid seconds or date and uses a safe 60s fallback', () => {
+    expect(retryAfterMs('0')).toBe(0)
+    expect(retryAfterMs('17')).toBe(17_000)
+    expect(retryAfterMs(null)).toBe(60_000)
+    for (const value of ['abc', '12invalid', '-3', 'Infinity']) {
+      expect(retryAfterMs(value)).toBe(60_000)
+    }
+    const now = Date.UTC(2026, 0, 1)
+    expect(retryAfterMs(new Date(now + 5000).toUTCString(), now)).toBe(5000)
   })
 
   test('with multiple accounts, switches without sleeping', async () => {
